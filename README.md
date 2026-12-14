@@ -10,7 +10,7 @@ own/target/release/own-app.exe
 
 ## Roadmap
 
-ROADMAP.md` lists the next work by value: engine resiliency first, then proxy
+`ROADMAP.md` lists the next work by value: engine resiliency first, then proxy
 rotation, templates, vault, sync, and the structural engine and cloud gaps.
 
 ## Install
