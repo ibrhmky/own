@@ -88,7 +88,7 @@ radius of GoLogin changing it.
 - Prove: two stores, one share, edits on both converge; tombstone test.
 - Effort: 10h.
 
-### 2.2 Extensions by store ID
+### 2.2 Extensions by store ID  (done: crx unpack, attach, mcp)
 - Install by Chrome Web Store ID: resolve metadata, fetch the CRX, unpack into
   the library, map to the profile's extension list.
 - Prove: known ID installs and loads at launch; bad ID fails cleanly.

@@ -546,6 +546,29 @@ async fn main() -> Result<()> {
                 _ => usage(),
             }
         }
+        "ext" => {
+            let sub = args.get(1).cloned().unwrap_or_else(|| "list".into());
+            match sub.as_str() {
+                "install" => {
+                    let id = args.get(2).cloned().unwrap_or_else(|| usage());
+                    let (dir, name, version) = own::catalog::install_by_id(&id).await?;
+                    println!("installed {name} {version} as {dir}");
+                    if let Some(pid) = args.get(3) {
+                        let mut p = own::profile::load(pid)?;
+                        if !p.extensions.contains(&dir) {
+                            p.extensions.push(dir.clone());
+                        }
+                        own::profile::save(&p)?;
+                        println!("{} extensions: {}", p.id, p.extensions.join(","));
+                    }
+                }
+                _ => {
+                    for n in own::profile::library_list() {
+                        println!("{n}");
+                    }
+                }
+            }
+        }
         "proxy" => {
             let sub = args.get(1).cloned().unwrap_or_else(|| usage());
             if sub == "health" {
@@ -644,6 +667,7 @@ fn stop(p: &Profile) -> Result<()> {
     println!("stopped {}", p.id);
     Ok(())
 }
+
 
 
 

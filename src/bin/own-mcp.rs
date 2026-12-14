@@ -43,139 +43,68 @@ impl Server {
         let s = |props: Value, req: &[&str]| {
             json!({ "type": "object", "properties": props, "required": req, "additionalProperties": false })
         };
+        let id = || json!({ "id": { "type": "string" } });
+        macro_rules! t {
+            ($name:expr, $desc:expr, $props:expr, $req:expr) => {
+                json!({ "name": $name, "description": $desc, "inputSchema": s($props, $req) })
+            };
+        }
         json!({ "tools": [
-            {
-                "name": "own_list_profiles",
-                "description": "List local anti-detect profiles (id, name, locale, engine, running).",
-                "inputSchema": s(json!({}), &[])
-            },
-            {
-                "name": "own_create_profile",
-                "description": "Create a profile. Fingerprint defaults are randomised; engine defaults to local Chrome.",
-                "inputSchema": s(json!({
-                    "name": { "type": "string", "description": "Profile name" },
-                    "locale": { "type": "string", "description": "BCP-47 locale, e.g. de-DE" },
-                    "start_url": { "type": "string", "description": "First page" }
-                }), &["name"])
-            },
-            {
-                "name": "own_delete_profile",
-                "description": "Stop and delete a profile and its user-data directory.",
-                "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
-            },
-            {
-                "name": "own_set_engine",
-                "description": "Choose the engine: 'chrome' (local Chromium), 'orbita' (bundled patched build, no account) or 'gologin' (linked cloud profile, needs gologin_id).",
-                "inputSchema": s(json!({
-                    "id": { "type": "string" },
-                    "engine": { "type": "string", "enum": ["chrome", "orbita", "gologin"] },
-                    "gologin_id": { "type": "string" }
-                }), &["id", "engine"])
-            },
-            {
-                "name": "own_start_profile",
-                "description": "Start a profile and return its CDP endpoint (port + websocket).",
-                "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
-            },
-            {
-                "name": "own_stop_profile",
-                "description": "Stop a running profile.",
-                "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
-            },
-            {
-                "name": "own_probe_profile",
-                "description": "Read the live fingerprint of a running profile (cores, memory, timezone, GPU, WebRTC, fonts).",
-                "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
-            },
-            {
-                "name": "own_browse",
-                "description": "Navigate a running profile to a URL and return the final URL and title once the page is ready.",
-                "inputSchema": s(json!({
-                    "id": { "type": "string" },
-                    "url": { "type": "string" }
-                }), &["id", "url"])
-            },
-            {
-                "name": "own_eval",
-                "description": "Evaluate JavaScript in the page and return the value. Promises are awaited.",
-                "inputSchema": s(json!({
-                    "id": { "type": "string" },
-                    "expression": { "type": "string" }
-                }), &["id", "expression"])
-            },
-            {
-                "name": "own_read",
-                "description": "Read text or HTML from the page, whole document or one CSS selector.",
-                "inputSchema": s(json!({
-                    "id": { "type": "string" },
-                    "selector": { "type": "string", "description": "Optional CSS selector" },
-                    "html": { "type": "boolean", "description": "Return HTML instead of text" }
-                }), &["id"])
-            },
-            {
-                "name": "own_click",
-                "description": "Click the first element matching a CSS selector.",
-                "inputSchema": s(json!({
-                    "id": { "type": "string" },
-                    "selector": { "type": "string" }
-                }), &["id", "selector"])
-            },
-            {
-                "name": "own_type",
-                "description": "Set the value of an input/textarea (native setter plus input and change events) and focus it.",
-                "inputSchema": s(json!({
-                    "id": { "type": "string" },
-                    "selector": { "type": "string" },
-                    "text": { "type": "string" }
-                }), &["id", "selector", "text"])
-            },
-            {
-                "name": "own_wait",
-                "description": "Wait for a selector to appear (max 20 s) or a fixed number of milliseconds.",
-                "inputSchema": s(json!({
-                    "id": { "type": "string" },
-                    "selector": { "type": "string" },
-                    "ms": { "type": "integer" }
-                }), &["id"])
-            },
-            {
-                "name": "own_screenshot",
-                "description": "Capture the visible page as PNG and return the file path.",
-                "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
-            },
-            {
-                "name": "own_tabs",
-                "description": "List open tabs (type, title, url) of a running profile.",
-                "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
-            },
-            {
-                "name": "own_record_start",
-                "description": "Start recording the running profile's screen (about 1 fps, capped at 30 min) into profiles/<id>/rec/.",
-                "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
-            },
-            {
-                "name": "own_record_stop",
-                "description": "Stop recording and return the folder.",
-                "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
-            },
-            {
-                "name": "own_diag",
-                "description": "Write a redacted diagnostics zip for a profile (versions, engine verdict, activity, crash dumps, log tail) and return its path.",
-                "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
-            },
-            {
-                "name": "own_engine_pin",
-                "description": "Pin an engine build (newest, or the given version) into the app's own engine directory, rotate the previous pin and rewrite the hash manifest.",
-                "inputSchema": s(json!({ "version": { "type": "integer" } }), &[])
-            },
-            {
-                "name": "own_engine_status",
-                "description": "Where the engine binary resolves from, its version, whether it matches the shipped hashes, and whether a newer local build exists.",
-                "inputSchema": s(json!({}), &[])
-            }
+            t!("own_list_profiles", "List local anti-detect profiles (id, name, locale, engine, running).", json!({}), &[]),
+            t!("own_create_profile", "Create a profile. Fingerprint defaults are randomised; engine defaults to local Chrome.", json!({
+                "name": { "type": "string" }, "locale": { "type": "string" }, "start_url": { "type": "string" }
+            }), &["name"]),
+            t!("own_delete_profile", "Stop and delete a profile and its user-data directory.", id(), &["id"]),
+            t!("own_set_engine", "Choose the engine: chrome, orbita (bundled patched build) or gologin (needs gologin_id).", json!({
+                "id": { "type": "string" }, "engine": { "type": "string", "enum": ["chrome", "orbita", "gologin"] }, "gologin_id": { "type": "string" }
+            }), &["id", "engine"]),
+            t!("own_start_profile", "Start a profile and return its CDP port.", id(), &["id"]),
+            t!("own_stop_profile", "Stop a running profile.", id(), &["id"]),
+            t!("own_probe_profile", "Read the live fingerprint of a running profile (cores, memory, timezone, GPU, WebRTC, fonts).", id(), &["id"]),
+            t!("own_browse", "Navigate a running profile and return final url and title.", json!({
+                "id": { "type": "string" }, "url": { "type": "string" }
+            }), &["id", "url"]),
+            t!("own_eval", "Evaluate JavaScript in the page; promises are awaited.", json!({
+                "id": { "type": "string" }, "expression": { "type": "string" }
+            }), &["id", "expression"]),
+            t!("own_read", "Read text or HTML of the document or one CSS selector.", json!({
+                "id": { "type": "string" }, "selector": { "type": "string" }, "html": { "type": "boolean" }
+            }), &["id"]),
+            t!("own_click", "Click the first element matching a CSS selector.", json!({
+                "id": { "type": "string" }, "selector": { "type": "string" }
+            }), &["id", "selector"]),
+            t!("own_type", "Set an input/textarea value with native setter and events, then focus it.", json!({
+                "id": { "type": "string" }, "selector": { "type": "string" }, "text": { "type": "string" }
+            }), &["id", "selector", "text"]),
+            t!("own_wait", "Wait for a selector (max 20 s) or a fixed number of milliseconds.", json!({
+                "id": { "type": "string" }, "selector": { "type": "string" }, "ms": { "type": "integer" }
+            }), &["id"]),
+            t!("own_screenshot", "Capture the page as PNG and return the path.", id(), &["id"]),
+            t!("own_tabs", "List open tabs of a running profile.", id(), &["id"]),
+            t!("own_proxy_set", "Set the proxy policy: mode off|session|sticky, ttl seconds, daily budget seconds.", json!({
+                "id": { "type": "string" }, "mode": { "type": "string", "enum": ["off", "session", "sticky"] },
+                "ttl": { "type": "integer" }, "daily_seconds": { "type": "integer" }
+            }), &["id"]),
+            t!("own_proxy_rotate", "Swap to the best healthy proxy for the profile's country now.", id(), &["id"]),
+            t!("own_template_save", "Save a profile's fingerprint as a reusable template.", json!({
+                "id": { "type": "string" }, "name": { "type": "string" }
+            }), &["id", "name"]),
+            t!("own_template_new", "Create profiles from a template with drifted seeds/screens/fonts; returns their ids.", json!({
+                "name": { "type": "string" }, "count": { "type": "integer" }, "locale": { "type": "string" }
+            }), &["name"]),
+            t!("own_ext_install", "Install an extension from the Chrome Web Store by its 32-char id; with profile, attach it.", json!({
+                "id": { "type": "string" }, "profile": { "type": "string" }
+            }), &["id"]),
+            t!("own_ext_list", "List extensions installed in the library.", json!({}), &[]),
+            t!("own_record_start", "Start recording the profile's screen (~1 fps, 30 min cap).", id(), &["id"]),
+            t!("own_record_stop", "Stop recording and return the folder.", id(), &["id"]),
+            t!("own_diag", "Write a redacted diagnostics zip for a profile and return its path.", id(), &["id"]),
+            t!("own_engine_status", "Engine path, version, hash verdict and whether a newer local build exists.", json!({}), &[]),
+            t!("own_engine_pin", "Pin an engine build (newest, or the given version) and rewrite the hash manifest.", json!({
+                "version": { "type": "integer" }
+            }), &[])
         ] })
     }
-
     async fn call(&mut self, name: &str, args: &Value) -> Result<String> {
         let sarg = |k: &str| args.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
         match name {
@@ -371,6 +300,20 @@ impl Server {
                 }
                 Ok(out)
             }
+            "own_ext_install" => {
+                let (dir, name, version) = own::catalog::install_by_id(&sarg("id")).await?;
+                let mut out = format!("installed {name} {version} as {dir}");
+                if let Some(pid) = args.get("profile").and_then(|v| v.as_str()) {
+                    let mut p = profile::load(pid)?;
+                    if !p.extensions.contains(&dir) {
+                        p.extensions.push(dir.clone());
+                    }
+                    profile::save(&p)?;
+                    out.push_str(&format!("\nattached to {}", p.id));
+                }
+                Ok(out)
+            }
+            "own_ext_list" => Ok(profile::library_list().join("\n")),
             "own_template_save" => {
                 let p = profile::load(&sarg("id"))?;
                 let file = own::template::save(&p, &sarg("name"))?;
@@ -497,6 +440,7 @@ async fn main() -> Result<()> {
     }
     Ok(())
 }
+
 
 
 

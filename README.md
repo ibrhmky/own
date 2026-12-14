@@ -32,6 +32,10 @@ add the `own.local` hosts line when writable, and create a Start Menu entry.
 redacted zip: versions, engine verdict, activity tail, crash-dump list, browser
 log, fingerprint. No cookies, tokens or proxy passwords.
 
+### Extensions by store id
+
+`own ext install <id> [profile]` (or `own_ext_install` over MCP) resolves the CRX from the Web Store update service, strips the Cr24 wrapper, unpacks it into the library under its id and, when a profile is given, attaches it for `--load-extension`. Names come from the manifest with `__MSG_` lookup.
+
 ### Cloud-lite sync
 
 `own syncdir set <folder> [minutes]` mirrors profile configs (and vaults) into a folder you already sync; `own syncdir now` runs a pass; the app and server do it on the interval. Newest file wins per profile, and profiles deleted locally leave a tombstone so a pull cannot resurrect them.
