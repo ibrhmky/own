@@ -111,7 +111,7 @@ radius of GoLogin changing it.
 ### 3.1 Engine breadth, in three steps
 1. **Multi-version support**: keep up to three pinned builds, per-profile engine
    pin, and fall back to the newest good build on launch failure. (8h)
-2. **Shim depth**: close the emulation gaps that are realistically closeable —
+2. **Shim depth** (already present in inject.rs: screen colour/pixel depth, navigator.connection, WebGPU adapter info, enumerateDevices shapes, canvas/audio/rect noise; a codec table remains optional) —
    codec lists, `screen.colorDepth`, `navigator.connection`, WebGPU adapter
    fields, media device names/IDs from the profile. (12h)
 3. **Own build**: only if the leased engine breaks twice in a quarter. Cost is

@@ -91,6 +91,20 @@ async fn navigate_and_wait(cdp: &mut Cdp, url: &str) {
     }
 }
 
+/// Launch the engine and wait for CDP, as one fallible step.
+async fn orbita_attempt(
+    p: &Profile,
+    proxy: &str,
+    userdata: &std::path::Path,
+) -> Result<(std::process::Child, u16, String)> {
+    let (c, port) = crate::engine_orbita::start(p, proxy).await?;
+    // wait_cdp polls for about two minutes; a dead build should fail within seconds
+    let ws = tokio::time::timeout(std::time::Duration::from_secs(25), launch::wait_cdp(port, userdata))
+        .await
+        .map_err(|_| anyhow::anyhow!("CDP did not answer within 25 s"))??;
+    Ok((c, port, ws))
+}
+
 pub async fn start(p: &Profile) -> Result<Session> {
     if !p.proxy.is_empty() {
         if let Some(err) = crate::proxy_pool::budget_error(&p.proxy) {
@@ -133,9 +147,23 @@ pub async fn start(p: &Profile) -> Result<Session> {
             .unwrap_or(9222);
         (None, port, ws)
     } else if p.engine == "orbita" {
-        let (c, port) = crate::engine_orbita::start(p, &proxy_server).await?;
-        let ws = launch::wait_cdp(port, &dir_for(&p.id).join("userdata")).await?;
-        (Some(c), port, ws)
+        // a pinned build that fails (launch or CDP never answers) falls back
+        let userdata = dir_for(&p.id).join("userdata");
+        match orbita_attempt(p, &proxy_server, &userdata).await {
+            Ok((c, port, ws)) => (Some(c), port, ws),
+            Err(e) if !p.engine_pin.is_empty() => {
+                crate::activity::log(
+                    "engine",
+                    &p.id,
+                    &format!("pinned {} failed ({e}), falling back to newest", p.engine_pin),
+                );
+                let mut free = p.clone();
+                free.engine_pin.clear();
+                let (c, port, ws) = orbita_attempt(&free, &proxy_server, &userdata).await?;
+                (Some(c), port, ws)
+            }
+            Err(e) => return Err(e),
+        }
     } else if p.android && !p.android_serial.is_empty() {
         let port = launch::free_port()?;
         crate::android::ensure_chrome(&p.android_serial)?;

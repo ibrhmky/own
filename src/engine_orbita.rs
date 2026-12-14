@@ -317,23 +317,61 @@ pub fn pin(build: &Build) -> Result<PathBuf> {
     }
     std::fs::rename(&tmp, &dest)?;
 
-    // keep exactly one previous version for rollback
+    // keep the three newest builds for rollback; older ones and legacy old-* go
+    let mut versions: Vec<(u32, PathBuf)> = Vec::new();
     for other in std::fs::read_dir(&root)?.flatten() {
         let name = other.file_name().to_string_lossy().to_string();
-        if let Some(v) = name.strip_prefix("old-") {
+        if name.starts_with("old-") || name.starts_with(".tmp-") {
             let _ = std::fs::remove_dir_all(other.path());
-            let _ = v;
+            continue;
         }
-        if let Some(v) = name.strip_prefix("orbita-browser-") {
-            if v.parse::<u32>().ok() == Some(build.version) {
-                continue;
-            }
-            let _ = std::fs::rename(other.path(), root.join(format!("old-{v}")));
+        if let Some(v) = name.strip_prefix("orbita-browser-").and_then(|v| v.parse::<u32>().ok()) {
+            versions.push((v, other.path()));
         }
     }
+    versions.sort_by(|a, b| b.0.cmp(&a.0));
+    for (_, path) in versions.iter().skip(3) {
+        let _ = std::fs::remove_dir_all(path);
+    }
 
-    write_manifest(&root, &dest)?;
+    write_manifest_all(&root, &versions.into_iter().take(3).collect::<Vec<_>>())?;
     Ok(dest)
+}
+
+fn write_manifest_all(root: &std::path::Path, builds: &[(u32, PathBuf)]) -> Result<()> {
+    let mut text = String::new();
+    for (ver, dir) in builds {
+        let sub = format!("orbita-browser-{ver}");
+        if let Some(h) = sha256(&dir.join("chrome.exe")) {
+            text.push_str(&format!("{h}  {sub}/chrome.exe\n"));
+        }
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            for d in rd.flatten() {
+                let dll = d.path().join("chrome.dll");
+                if dll.is_file() {
+                    if let Some(h) = sha256(&dll) {
+                        let name = d.file_name().to_string_lossy().to_string();
+                        text.push_str(&format!("{h}  {sub}/{name}/chrome.dll\n"));
+                    }
+                }
+            }
+        }
+    }
+    std::fs::write(root.join("engine.sha256"), text)?;
+    Ok(())
+}
+
+/// Resolve a specific pinned version, falling back to the newest build.
+pub fn exe_for(pin: &str) -> Result<PathBuf> {
+    if pin.is_empty() {
+        return exe();
+    }
+    let want: u32 = pin.parse().unwrap_or(0);
+    builds()
+        .into_iter()
+        .find(|b| b.version == want)
+        .map(|b| b.path.join("chrome.exe"))
+        .ok_or_else(|| anyhow::anyhow!("pinned engine {pin} is not installed"))
 }
 
 /// Where our own engine builds live (next to the app or in the dev tree).
@@ -558,7 +596,7 @@ fn ensure_acl(exe: &std::path::Path) -> Result<()> {
 
 /// Prepare the profile for the licence check and launch the patched browser.
 pub async fn start(p: &Profile, proxy_server: &str) -> Result<(std::process::Child, u16)> {
-    let exe = exe()?;
+    let exe = if p.engine_pin.is_empty() { exe()? } else { exe_for(&p.engine_pin)? };
     if let Some(b) = update_available() {
         eprintln!("[engine] newer build available: {} at {} (own engine pin {})", b.version, b.path.display(), b.version);
     }
@@ -594,7 +632,8 @@ pub async fn start(p: &Profile, proxy_server: &str) -> Result<(std::process::Chi
         json!(format!("http://{host}:{port}")),
     );
     g.insert("profile_id".into(), json!(p.id));
-    g.insert("profile_token".into(), json!(session_token("pending")));
+    let run_token = session_token("pending");
+    g.insert("profile_token".into(), json!(run_token));
     g.insert("userId".into(), json!("own"));
     g.insert("userPlanName".into(), json!("Forever Free"));
     root.insert("gologin".into(), Value::Object(g.clone()));
@@ -646,6 +685,9 @@ pub async fn start(p: &Profile, proxy_server: &str) -> Result<(std::process::Chi
         rules.push_str(&format!(" , MAP * 0.0.0.0 , EXCLUDE {host} , EXCLUDE api.gologin.com"));
     }
     extra.push(format!("--host-resolver-rules={rules}"));
+    // older builds only read the token from argv
+    extra.push(format!("--gologin-run-token={run_token}"));
+    extra.push(format!("--gologin-profile-token={run_token}"));
 
     crate::launch::launch_with(&exe, p, proxy_server, false, &extra)
 }

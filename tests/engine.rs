@@ -152,3 +152,29 @@ fn sync_pushes_takes_and_tombstones() {
 
 
 
+
+#[test]
+fn pin_keeps_three_newest_and_resolves_a_version() {
+    let root = temp_dir("pin3");
+    std::env::set_var("OWN_ENGINE_DIR", &root);
+    for v in [150u32, 151, 152, 153] {
+        let src = root.join(format!("src-{v}"));
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("chrome.exe"), b"x").unwrap();
+        let b = own::engine_orbita::Build { version: v, path: src, origin: "test".into() };
+        own::engine_orbita::pin(&b).unwrap();
+    }
+    let kept: Vec<String> = fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| n.starts_with("orbita-browser-"))
+        .collect();
+    assert_eq!(kept.len(), 3, "only three builds are kept: {kept:?}");
+    assert!(!kept.contains(&"orbita-browser-150".to_string()));
+    let pinned = own::engine_orbita::exe_for("153").unwrap();
+    assert!(pinned.ends_with("orbita-browser-153/chrome.exe") || pinned.ends_with(r"orbita-browser-153\chrome.exe"));
+    assert!(own::engine_orbita::exe_for("999").is_err());
+    std::env::remove_var("OWN_ENGINE_DIR");
+    let _ = fs::remove_dir_all(&root);
+}

@@ -464,6 +464,9 @@ async fn main() -> Result<()> {
             if kind == "gologin" {
                 prof.engine_profile = args.get(3).cloned().unwrap_or_default();
             }
+            if kind == "orbita" {
+                prof.engine_pin = args.get(3).cloned().unwrap_or_default();
+            }
             profile::save(&prof)?;
             println!("{} engine={} target={}", prof.id, prof.engine, prof.engine_profile);
         }

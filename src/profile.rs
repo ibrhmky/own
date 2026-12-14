@@ -125,6 +125,9 @@ pub struct Profile {
     pub fingerprint: Fingerprint,
     #[serde(default)]
     pub proxy: String,
+    /// engine build to use (158), empty = newest
+    #[serde(default)]
+    pub engine_pin: String,
     /// off | session | sticky — rotation policy for the proxy above.
     #[serde(default = "d_proxy_mode")]
     pub proxy_mode: String,
@@ -408,6 +411,7 @@ pub fn new_profile(name: &str, proxy: &str, locale: Option<&str>, start_url: &st
         created: now(),
         fingerprint: Fingerprint::generate(locale, seed),
         proxy: proxy.to_string(),
+        engine_pin: String::new(),
         proxy_mode: d_proxy_mode(),
         proxy_ttl: d_proxy_ttl(),
         proxy_rotated_at: String::new(),
