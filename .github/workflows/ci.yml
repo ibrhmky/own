@@ -39,3 +39,16 @@ jobs:
         run: ./target/release/own new ci-seed
       - name: test
         run: cargo test --release -- --test-threads=1
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cache
+        uses: swatinem/rust-cache@v2
+      - name: build
+        run: cargo build --release
+      - name: seed a profile for store tests
+        run: ./target/release/own new ci-seed
+      - name: test
+        run: cargo test --release -- --test-threads=1
