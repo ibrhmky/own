@@ -290,12 +290,12 @@ impl App {
         self.fp_text.clear();
         self.show_fp = false;
         self.cookie_count = None;
-        self.vault_text = std::fs::read_to_string(profile::dir_for(&id).join("vault.txt")).unwrap_or_default();
+        self.vault_text = own::vault::read(&id);
     }
 
     fn save_vault(&mut self) {
         if let Some(id) = self.selected.clone() {
-            let _ = std::fs::write(profile::dir_for(&id).join("vault.txt"), &self.vault_text);
+            if let Err(e) = own::vault::write(&id, &self.vault_text) { self.fail("vault save failed", e); }
             self.status = "vault saved".into();
         }
     }
@@ -1955,6 +1955,7 @@ fn main() -> eframe::Result<()> {
     let _ = tx.send(Cmd::Shutdown);
     Ok(())
 }
+
 
 
 

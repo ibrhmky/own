@@ -32,6 +32,10 @@ add the `own.local` hosts line when writable, and create a Start Menu entry.
 redacted zip: versions, engine verdict, activity tail, crash-dump list, browser
 log, fingerprint. No cookies, tokens or proxy passwords.
 
+### Vault
+
+The per-profile secret note (`own vault <id>`) is encrypted with Windows DPAPI — unreadable in a backup, a sync folder or a copy of the store. Existing `vault.txt` files migrate to `vault.bin` on first read.
+
 ### Templates
 
 `own tmpl save <profile> <name>` turns a fingerprint into a recipe; `own tmpl new <name> <count> [--locale xx]` stamps out that many profiles with drifted canvas/audio seeds, screens, cores, memory and font subsets while locale, timezone, platform and GPU stay pinned. Also `own_template_save` / `own_template_new` over MCP and a Template row in the editor.

@@ -68,7 +68,7 @@ radius of GoLogin changing it.
 - Prove: 20 instances differ in the drifted fields and share the pinned ones.
 - Effort: 8h.
 
-### 1.3 Vault with DPAPI
+### 1.3 Vault with DPAPI  (done: vault.bin, migration, cli + editor)
 - Encrypt `vault.txt` per user with `CryptProtectData`; migrate existing plain
   files on first read; never decrypt into logs.
 - Prove: file is unreadable as text, round-trip test, migration test.

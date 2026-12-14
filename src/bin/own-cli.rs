@@ -467,6 +467,26 @@ async fn main() -> Result<()> {
             profile::save(&prof)?;
             println!("{} engine={} target={}", prof.id, prof.engine, prof.engine_profile);
         }
+        "vault" => {
+            let id = args.get(1).cloned().unwrap_or_else(|| usage());
+            let p = own::profile::load(&id)?;
+            match args.get(2).map(|s| s.as_str()).unwrap_or("show") {
+                "set" => {
+                    own::vault::write(&p.id, &args.get(3).cloned().unwrap_or_default())?;
+                    println!("vault written ({})", own::profile::dir_for(&p.id).join("vault.bin").display());
+                }
+                "add" => {
+                    let mut text = own::vault::read(&p.id);
+                    if !text.is_empty() && !text.ends_with('\n') {
+                        text.push('\n');
+                    }
+                    text.push_str(&args.get(3).cloned().unwrap_or_default());
+                    own::vault::write(&p.id, &text)?;
+                    println!("appended");
+                }
+                _ => print!("{}", own::vault::read(&p.id)),
+            }
+        }
         "tmpl" => {
             let sub = args.get(1).cloned().unwrap_or_else(|| "list".into());
             match sub.as_str() {
@@ -601,6 +621,7 @@ fn stop(p: &Profile) -> Result<()> {
     println!("stopped {}", p.id);
     Ok(())
 }
+
 
 
 
