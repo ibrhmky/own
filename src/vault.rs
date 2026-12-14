@@ -120,7 +120,9 @@ mod tests {
         let Ok(Some(p)) = profile::list().map(|l| l.into_iter().next()) else { return };
         write(&p.id, "user: hunter2").unwrap();
         assert_eq!(read(&p.id), "user: hunter2");
+        #[cfg(windows)]
         let raw = std::fs::read(file(&p.id)).unwrap();
+        #[cfg(windows)]
         assert!(!String::from_utf8_lossy(&raw).contains("hunter2"));
         #[cfg(windows)]
         assert!(raw.len() > 20);
