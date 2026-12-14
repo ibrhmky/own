@@ -10,7 +10,7 @@ own/target/release/own-app.exe
 
 ## Install
 
-Two shapes, both unsigned (see below):
+Downloads: <https://github.com/ibrhmky/own/releases/latest>. Two shapes, both unsigned (see below):
 
 - `own-<ver>-setup.exe` — one file, per-user, no admin
 - `own-<ver>-win64.zip` — portable; run `run.cmd`, which unblocks the binaries
