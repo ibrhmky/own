@@ -41,11 +41,22 @@ async fn main() -> Result<()> {
         }
         "run" => {
             let p = load(&args)?;
+            let rec = std::env::var("OWN_RECORD").is_ok().then(|| own::recorder::begin(&p.id)).transpose()?;
             let mut s = session::start(&p).await?;
+            if let Some(dir) = &rec {
+                println!("recording -> {}", dir.display());
+                let frame = own::stream::new_frame();
+                let handle = own::recorder::active(&p.id);
+                let port = s.port;
+                tokio::spawn(async move {
+                    let _ = own::stream::pump(port, frame, handle).await;
+                });
+            }
             println!("{} running on {}", p.id, s.port);
             while s.alive().await {
                 tokio::time::sleep(std::time::Duration::from_millis(700)).await;
             }
+            own::recorder::finish(&p.id);
         }
         "stop" => stop(&load(&args)?)?,
         "diag" => {

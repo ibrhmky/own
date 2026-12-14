@@ -149,6 +149,16 @@ impl Server {
                 "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
             },
             {
+                "name": "own_record_start",
+                "description": "Start recording the running profile's screen (about 1 fps, capped at 30 min) into profiles/<id>/rec/.",
+                "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
+            },
+            {
+                "name": "own_record_stop",
+                "description": "Stop recording and return the folder.",
+                "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
+            },
+            {
                 "name": "own_diag",
                 "description": "Write a redacted diagnostics zip for a profile (versions, engine verdict, activity, crash dumps, log tail) and return its path.",
                 "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
@@ -361,6 +371,18 @@ impl Server {
                 }
                 Ok(out)
             }
+            "own_record_start" => {
+                let p = profile::load(&sarg("id"))?;
+                let dir = own::recorder::begin_capture(&p.id)?;
+                Ok(format!("recording -> {}", dir.display()))
+            }
+            "own_record_stop" => {
+                let p = profile::load(&sarg("id"))?;
+                match own::recorder::finish(&p.id) {
+                    Some(d) => Ok(format!("stopped, {} frames", own::recorder::frames_in(&d))),
+                    None => Ok("not recording".into()),
+                }
+            }
             "own_diag" => {
                 let p = profile::load(&sarg("id"))?;
                 let path = own::diag::bundle(&p.id)?;
@@ -444,6 +466,8 @@ async fn main() -> Result<()> {
     }
     Ok(())
 }
+
+
 
 
 

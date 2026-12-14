@@ -262,15 +262,35 @@ async fn handle(
                         map.entry(id.clone()).or_insert_with(crate::stream::new_frame).clone()
                     };
                     tokio::spawn(async move {
-                        let _ = crate::stream::pump(port, frame).await;
+                        let rec = crate::recorder::active(&id);
+                        let _ = crate::stream::pump(port, frame, rec).await;
                     });
                 }
                 return respond(&mut stream, 200, "application/json", r#"{"ok":true}"#).await;
             }
             "stop" => {
                 registry.lock().await.remove(&id);
+                let _ = crate::recorder::finish(&id);
                 stop_by_profile(&p)?;
                 return respond(&mut stream, 200, "application/json", r#"{"ok":true}"#).await;
+            }
+            "rec" => {
+                let op = segs.get(4).copied().unwrap_or("start");
+                if op == "stop" {
+                    let dir = crate::recorder::finish(&id);
+                    let body = json!({ "stopped": dir.map(|d| d.display().to_string()) }).to_string();
+                    return respond(&mut stream, 200, "application/json", &body).await;
+                }
+                match crate::recorder::begin_capture(&id) {
+                    Ok(dir) => {
+                        let body = json!({ "recording": dir.display().to_string() }).to_string();
+                        return respond(&mut stream, 200, "application/json", &body).await;
+                    }
+                    Err(e) => {
+                        let body = json!({ "error": e.to_string() }).to_string();
+                        return respond(&mut stream, 500, "application/json", &body).await;
+                    }
+                }
             }
             "fp" => {
                 let mut reg = registry.lock().await;
@@ -381,3 +401,5 @@ async fn respond(stream: &mut TcpStream, code: u16, ctype: &str, body: &str) -> 
     stream.flush().await?;
     Ok(())
 }
+
+

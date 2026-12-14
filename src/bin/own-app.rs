@@ -891,6 +891,20 @@ impl eframe::App for App {
                         }
                     }
                 }
+                let rec_on = own::recorder::active(&id).is_some();
+                if ui.button(if rec_on { "Stop rec" } else { "Record" }).on_hover_text("~1 fps screen recording, 30 min cap").clicked() {
+                    if rec_on {
+                        match own::recorder::finish(&id) {
+                            Some(d) => self.status = format!("recording saved: {}", d.display()),
+                            None => self.status = "not recording".into(),
+                        }
+                    } else {
+                        match own::recorder::begin_capture(&id) {
+                            Ok(d) => self.status = format!("recording -> {}", d.display()),
+                            Err(e) => self.status = format!("record failed: {e}"),
+                        }
+                    }
+                }
                 if ui.button("Diagnose").on_hover_text("write a redacted zip for a bug report").clicked() {
                     match own::diag::bundle(&id) {
                         Ok(p) => {
@@ -1837,6 +1851,8 @@ fn main() -> eframe::Result<()> {
     let _ = tx.send(Cmd::Shutdown);
     Ok(())
 }
+
+
 
 
 

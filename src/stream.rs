@@ -13,7 +13,7 @@ pub fn new_frame() -> Frame {
     Arc::new(Mutex::new(Vec::new()))
 }
 
-pub async fn pump(port: u16, frame: Frame) -> Result<()> {
+pub async fn pump(port: u16, frame: Frame, rec: Option<crate::recorder::Handle>) -> Result<()> {
     let ver: serde_json::Value = reqwest::get(format!("http://127.0.0.1:{port}/json/version")).await?.json().await?;
     let ws = ver
         .get("webSocketDebuggerUrl")
@@ -28,12 +28,34 @@ pub async fn pump(port: u16, frame: Frame) -> Result<()> {
     )
     .await?;
 
+    let mut tick = tokio::time::interval(std::time::Duration::from_millis(1000));
     loop {
-        let Some(ev) = cdp.events.recv().await else { break };
+        let ev = tokio::select! {
+            ev = cdp.events.recv() => ev,
+            _ = tick.tick() => {
+                // static pages produce almost no screencast frames; when a
+                // recording is running, capture on a timer instead
+                if rec.is_some() {
+                    if let Ok(shot) = cdp.call("Page.captureScreenshot", json!({ "format": "png" })).await {
+                        let data = shot.get("data").and_then(|d| d.as_str()).unwrap_or("");
+                        if let Ok(bytes) = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data) {
+                            if let Some(r) = rec.as_ref() {
+                                let _ = r.push(&bytes);
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+        };
+        let Some(ev) = ev else { break };
         match ev.get("method").and_then(|m| m.as_str()) {
             Some("Page.screencastFrame") => {
                 let data = ev.pointer("/params/data").and_then(|d| d.as_str()).unwrap_or("");
                 if let Ok(bytes) = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data) {
+                    if let Some(rec) = rec.as_ref() {
+                        let _ = rec.push(&bytes);
+                    }
                     if let Ok(mut slot) = frame.lock() {
                         *slot = bytes;
                     }
@@ -66,3 +88,5 @@ v.onerror=()=>t.textContent='no frame (profile stopped?)';
 </script>"#
     )
 }
+
+

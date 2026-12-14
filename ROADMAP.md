@@ -33,7 +33,7 @@ radius of GoLogin changing it.
 - Prove: bundle opened in a test asserting sections exist and no token string.
 - Effort: 3h.
 
-### 0.3 Session recording
+### 0.3 Session recording  (done: screencast + fallback, cli/app/api/mcp, caps)
 - Reuse the screencast frames in `stream.rs`: write JPEG frames to
   `profiles/<id>/rec/<ts>/` at 1 fps with a `manifest.json`.
 - Start/stop via API, MCP (`own_record_start/stop`), and a UI toggle; cap by
