@@ -467,6 +467,38 @@ async fn main() -> Result<()> {
             profile::save(&prof)?;
             println!("{} engine={} target={}", prof.id, prof.engine, prof.engine_profile);
         }
+        "proxy" => {
+            let sub = args.get(1).cloned().unwrap_or_else(|| usage());
+            if sub == "health" {
+                tokio::time::timeout(std::time::Duration::from_secs(240), own::proxy_rotate::health_pass())
+                    .await
+                    .ok();
+                println!("health pass done");
+                return Ok(());
+            }
+            let id = args.get(2).cloned().unwrap_or_else(|| usage());
+            let mut p = own::profile::load(&id)?;
+            match sub.as_str() {
+                "mode" => {
+                    p.proxy_mode = args.get(3).cloned().unwrap_or_else(|| "off".into());
+                    if let Some(t) = args.get(4).and_then(|v| v.parse::<u64>().ok()) {
+                        p.proxy_ttl = t;
+                    }
+                    own::profile::save(&p)?;
+                    println!("{} proxy_mode={} ttl={}", p.id, p.proxy_mode, p.proxy_ttl);
+                }
+                "budget" => {
+                    p.proxy_daily_seconds = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(0);
+                    own::profile::save(&p)?;
+                    println!("{} daily budget {}s", p.id, p.proxy_daily_seconds);
+                }
+                "rotate" => {
+                    let url = own::proxy_rotate::rotate(&mut p)?;
+                    println!("{} -> {}", p.id, url);
+                }
+                _ => usage(),
+            }
+        }
         "pushfp" => {
             let p = load(&args)?;
             own::engine_gologin::push(&p).await?;
@@ -533,5 +565,7 @@ fn stop(p: &Profile) -> Result<()> {
     println!("stopped {}", p.id);
     Ok(())
 }
+
+
 
 

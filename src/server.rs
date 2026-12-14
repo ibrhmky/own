@@ -27,6 +27,7 @@ pub async fn serve(port: u16) -> Result<()> {
 
     loop {
         let (stream, _) = listener.accept().await?;
+        crate::proxy_rotate::spawn_health();
         let registry = registry.clone();
         let busy = busy.clone();
         let frames = frames.clone();
@@ -401,5 +402,8 @@ async fn respond(stream: &mut TcpStream, code: u16, ctype: &str, body: &str) -> 
     stream.flush().await?;
     Ok(())
 }
+
+
+
 
 

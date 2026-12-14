@@ -126,7 +126,16 @@ pub async fn probe(host: &str) -> Option<ProxyEntry> {
     if country.len() != 2 {
         return None;
     }
+    // most free proxies refuse CONNECT, so only trust ones that carry TLS
+    let tls = client
+        .get("https://example.com")
+        .timeout(Duration::from_secs(4))
+        .send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false);
     Some(ProxyEntry {
+        tls,
         url: spec,
         label: "auto".into(),
         country,
@@ -184,5 +193,6 @@ pub fn country_for_locale(locale: &str) -> Option<&'static str> {
     let known = ["DE", "US", "GB", "TR", "FR", "NL", "ES", "PL", "IT", "BR", "ID", "JP", "CA", "RU", "IN", "SG", "AU", "SE", "CH", "AT"];
     known.iter().find(|k| k.eq_ignore_ascii_case(cc)).copied()
 }
+
 
 

@@ -90,6 +90,17 @@ pub async fn start(p: &Profile) -> Result<Session> {
             anyhow::bail!("{err}");
         }
     }
+    // rotation policy may swap the proxy before anything is started; running
+    // out of daily budget is fatal, an empty pool is not
+    let mut rotated = p.clone();
+    crate::proxy_rotate::account_usage(&mut rotated);
+    if let Some(msg) = crate::proxy_rotate::budget_exhausted(&rotated) {
+        crate::activity::log("proxy", &p.id, &msg);
+        anyhow::bail!(msg);
+    }
+    crate::proxy_rotate::apply(&mut rotated);
+    let p = &rotated;
+
     let mut local_proxy = None;
     let proxy_server = if p.proxy.contains('@') {
         let (upstream, user, pass) = proxy::split_proxy_spec(&p.proxy)?;
@@ -425,6 +436,8 @@ async fn attach(port: u16) -> Result<Cdp> {
         .to_string();
     Cdp::attach_page(&ws, Default::default()).await
 }
+
+
 
 
 

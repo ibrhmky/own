@@ -1271,6 +1271,53 @@ impl eframe::App for App {
                             save_now = true;
                         }
                         ui.end_row();
+                        ui.label("Rotation");
+                        egui::ComboBox::from_id_source("proxymode")
+                            .selected_text(match p.proxy_mode.as_str() {
+                                "session" => "new proxy every start",
+                                "sticky" => "sticky",
+                                _ => "off",
+                            })
+                            .show_ui(ui, |ui| {
+                                for (k, t) in [("off", "off"), ("session", "new proxy every start"), ("sticky", "sticky")] {
+                                    if ui.selectable_label(p.proxy_mode == k, t).clicked() {
+                                        self.edit.as_mut().unwrap().proxy_mode = k.into();
+                                        save_now = true;
+                                    }
+                                }
+                            });
+                        ui.end_row();
+                        if p.proxy_mode == "sticky" {
+                            ui.label("Sticky for (s)");
+                            let mut v = p.proxy_ttl as i64;
+                            if ui.add(egui::DragValue::new(&mut v).range(60..=86_400)).changed() {
+                                self.edit.as_mut().unwrap().proxy_ttl = v.max(60) as u64;
+                                save_now = true;
+                            }
+                            ui.end_row();
+                        }
+                        ui.label("Daily budget (s)");
+                        let mut v = p.proxy_daily_seconds as i64;
+                        if ui.add(egui::DragValue::new(&mut v).range(0..=86_400)).changed() {
+                            self.edit.as_mut().unwrap().proxy_daily_seconds = v.max(0) as u64;
+                            save_now = true;
+                        }
+                        ui.end_row();
+                        ui.label("");
+                        ui.horizontal(|ui| {
+                            if ui.small_button("rotate now").clicked() {
+                                let mut prof = p.clone();
+                                match own::proxy_rotate::rotate(&mut prof) {
+                                    Ok(u) => {
+                                        self.edit = Some(prof);
+                                        self.status = format!("rotated -> {u}");
+                                    }
+                                    Err(e) => self.fail("rotate failed", e),
+                                }
+                            }
+                            ui.label(RichText::new(format!("used today: {}s", p.proxy_used_today)).color(DIM).size(11.0));
+                        });
+                        ui.end_row();
                         ui.label("Cloud browser (CDP ws)");
                         let mut v = p.remote_ws.clone();
                         if ui.add(egui::TextEdit::singleline(&mut v).hint_text("wss://… (leave empty to run locally)")).changed() {
@@ -1829,6 +1876,7 @@ fn app_icon() -> egui::IconData {
 }
 
 fn main() -> eframe::Result<()> {
+    own::proxy_rotate::spawn_health();
     let (cmd_tx, cmd_rx) = tokio::sync::mpsc::unbounded_channel();
     let (evt_tx, evt_rx) = mpsc::channel();
     let running: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
@@ -1878,6 +1926,8 @@ fn main() -> eframe::Result<()> {
     let _ = tx.send(Cmd::Shutdown);
     Ok(())
 }
+
+
 
 
 

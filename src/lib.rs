@@ -15,6 +15,7 @@ pub mod launch;
 pub mod prefs;
 pub mod profile;
 pub mod proxy;
+pub mod proxy_rotate;
 pub mod recorder;
 pub mod proxy_pool;
 pub mod proxysource;
@@ -26,5 +27,6 @@ pub mod users;
 pub mod sys;
 
 pub use profile::{Fingerprint, Profile};
+
 
 

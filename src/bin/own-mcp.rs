@@ -371,6 +371,25 @@ impl Server {
                 }
                 Ok(out)
             }
+            "own_proxy_set" => {
+                let mut p = profile::load(&sarg("id"))?;
+                if let Some(m) = args.get("mode").and_then(|v| v.as_str()) {
+                    p.proxy_mode = m.to_string();
+                }
+                if let Some(t) = args.get("ttl").and_then(|v| v.as_u64()) {
+                    p.proxy_ttl = t;
+                }
+                if let Some(b) = args.get("daily_seconds").and_then(|v| v.as_u64()) {
+                    p.proxy_daily_seconds = b;
+                }
+                profile::save(&p)?;
+                Ok(format!("{} mode={} ttl={} budget={}s", p.id, p.proxy_mode, p.proxy_ttl, p.proxy_daily_seconds))
+            }
+            "own_proxy_rotate" => {
+                let mut p = profile::load(&sarg("id"))?;
+                let url = own::proxy_rotate::rotate(&mut p)?;
+                Ok(url)
+            }
             "own_record_start" => {
                 let p = profile::load(&sarg("id"))?;
                 let dir = own::recorder::begin_capture(&p.id)?;
@@ -466,6 +485,7 @@ async fn main() -> Result<()> {
     }
     Ok(())
 }
+
 
 
 

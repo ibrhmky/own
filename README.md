@@ -32,6 +32,10 @@ add the `own.local` hosts line when writable, and create a Start Menu entry.
 redacted zip: versions, engine verdict, activity tail, crash-dump list, browser
 log, fingerprint. No cookies, tokens or proxy passwords.
 
+### Proxy rotation
+
+Per profile: `off` (use the stored proxy), `session` (new proxy each start) or `sticky` with a lifetime. Rotation picks the fastest healthy entry for the profile's country and prefers proxies that actually carry TLS, since most free ones refuse CONNECT. A daily seconds budget refuses the start when spent. A background sweep re-checks the pool every 10 minutes and tops up countries below three healthy entries.`own proxy mode|budget|rotate`, `own_proxy_set|own_proxy_rotate` over MCP, or the Network tab.
+
 ### Recording
 
 `own run` with `OWN_RECORD=1`, the Record button, `POST /api/profiles/<id>/rec/start` or `own_record_start` over MCP write change-driven frames (~1 fps, 30 min and 300 MB caps) into `profiles/<id>/rec/<ts>/` with a manifest. Stop with the same surfaces or by stopping the profile.

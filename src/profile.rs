@@ -125,6 +125,22 @@ pub struct Profile {
     pub fingerprint: Fingerprint,
     #[serde(default)]
     pub proxy: String,
+    /// off | session | sticky — rotation policy for the proxy above.
+    #[serde(default = "d_proxy_mode")]
+    pub proxy_mode: String,
+    /// sticky lifetime in seconds
+    #[serde(default = "d_proxy_ttl")]
+    pub proxy_ttl: u64,
+    #[serde(default)]
+    pub proxy_rotated_at: String,
+    /// local day (YYYY-MM-DD) the daily counter belongs to
+    #[serde(default)]
+    pub proxy_day: String,
+    #[serde(default)]
+    pub proxy_used_today: u64,
+    /// 0 = unlimited
+    #[serde(default)]
+    pub proxy_daily_seconds: u64,
     #[serde(default)]
     pub start_url: String,
     /// Attach to an already-running remote browser instead of launching locally.
@@ -218,6 +234,12 @@ fn pick(seed: u64, salt: u64, n: usize) -> usize {
 }
 
 fn d_platform() -> String { "Win32".into() }
+fn d_proxy_mode() -> String {
+    "off".into()
+}
+fn d_proxy_ttl() -> u64 {
+    900
+}
 fn d_osspec() -> String { "win11".into() }
 fn d_engine() -> String { "chrome".into() }
 fn d_device() -> String { "Pixel 7".into() }
@@ -386,6 +408,12 @@ pub fn new_profile(name: &str, proxy: &str, locale: Option<&str>, start_url: &st
         created: now(),
         fingerprint: Fingerprint::generate(locale, seed),
         proxy: proxy.to_string(),
+        proxy_mode: d_proxy_mode(),
+        proxy_ttl: d_proxy_ttl(),
+        proxy_rotated_at: String::new(),
+        proxy_day: String::new(),
+        proxy_used_today: 0,
+        proxy_daily_seconds: 0,
         start_url: start_url.to_string(),
         remote_ws: String::new(),
         os_spec: if platform_is_mac(locale) { "macOS".into() } else { "win11".into() },
@@ -630,3 +658,4 @@ pub fn after_stop(p: &Profile) {
         fs::remove_file(default.join("Login Data")).ok();
     }
 }
+

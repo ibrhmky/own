@@ -18,6 +18,9 @@ pub struct ProxyEntry {
     pub latency_ms: u64,
     #[serde(default)]
     pub ok: bool,
+    /// carries TLS (CONNECT); many free HTTP proxies only forward plain HTTP
+    #[serde(default)]
+    pub tls: bool,
     #[serde(default)]
     pub checked: String,
     #[serde(default)]
@@ -56,7 +59,7 @@ pub fn add(text: &str) -> Result<usize> {
         if list.iter().any(|e| e.url == url) {
             continue;
         }
-        list.push(ProxyEntry { url, label, country: String::new(), latency_ms: 0, ok: false, checked: String::new(), used_seconds: 0, budget_seconds: 0 });
+        list.push(ProxyEntry { url, label, country: String::new(), latency_ms: 0, ok: false, tls: false, checked: String::new(), used_seconds: 0, budget_seconds: 0 });
         n += 1;
     }
     save(&list)?;
@@ -143,3 +146,4 @@ pub fn budget_error(url: &str) -> Option<String> {
         .filter(|e| e.budget_seconds > 0 && e.used_seconds >= e.budget_seconds)
         .map(|e| format!("proxy budget exhausted ({}/{}s)", e.used_seconds, e.budget_seconds))
 }
+

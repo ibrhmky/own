@@ -51,7 +51,7 @@ radius of GoLogin changing it.
 
 ## Phase 1 — operational quality (2–3 weeks)
 
-### 1.1 Proxy rotation and health
+### 1.1 Proxy rotation and health  (done: modes, tls preference, budget, sweep)
 - Per-profile mode: `off | per-session | sticky(ttl)`; on rotation pick the
   best healthy entry for the profile's country and log the switch.
 - Background health sweep with backoff; auto-refresh the pool on a schedule and
