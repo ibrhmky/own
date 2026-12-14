@@ -100,7 +100,7 @@ radius of GoLogin changing it.
 - Prove: switching locale changes labels; missing key falls back.
 - Effort: 8h (mostly mechanical).
 
-### 2.4 macOS/Linux builds
+### 2.4 macOS/Linux builds  (done in CI: builds + tests green on ubuntu, macos, windows; GUI and engine still Windows-only by construct)
 - **human**: one machine each. Fix `cfg` branches in `sys.rs`, engine discovery
   paths, and the installer story (no SmartScreen there, so shell script).
 - Prove: a profile starts and the fingerprint probe matches on both.

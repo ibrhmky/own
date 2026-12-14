@@ -92,6 +92,8 @@ present. `pack.ps1` writes `engine/engine.sha256`, which the launcher verifies.
 
 ## Test
 
+CI builds and tests on **windows-latest, ubuntu-latest and macos-latest**. Linux/macOS compile and pass the suite; the GUI has only been run on Windows, and the bundled Orbita engine is a Windows binary, so on other systems profiles fall back to local Chrome.
+
 `cargo test --release` — engine resolution, manifest tampering, CSV export
 shape, locale mapping. CI runs it on `windows-latest`.
 
