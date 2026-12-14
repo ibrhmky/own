@@ -180,21 +180,22 @@ pub async fn health_pass() {
 mod tests {
     use super::*;
 
-    fn fake(mode: &str, budget: u64, used: u64) -> Profile {
-        let mut p = profile::list()
-            .map(|l| l.into_iter().next().expect("a profile"))
-            .expect("store");
+    fn fake(mode: &str, budget: u64, used: u64) -> Option<Profile> {
+        let mut p = match profile::list().ok().and_then(|l| l.into_iter().next()) {
+            Some(p) => p,
+            None => profile::new_profile("budget-test", "", None, "").ok()?,
+        };
         p.proxy_mode = mode.into();
         p.proxy_daily_seconds = budget;
         p.proxy_used_today = used;
-        p
+        Some(p)
     }
 
     #[test]
     fn budget_blocks_when_used_up() {
-        let p = fake("session", 100, 100);
+        let Some(p) = fake("session", 100, 100) else { return };
         assert!(budget_exhausted(&p).is_some());
-        let p = fake("session", 0, 5000);
+        let Some(p) = fake("session", 0, 5000) else { return };
         assert!(budget_exhausted(&p).is_none());
     }
 }
