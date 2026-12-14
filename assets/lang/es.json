@@ -1,0 +1,12 @@
+{
+  "profiles": "Perfiles",
+  "pool": "Proxies",
+  "catalog": "Extensiones",
+  "sites": "Sitios",
+  "settings": "Ajustes",
+  "new_profile": "+ Nuevo perfil",
+  "run": "Ejecutar",
+  "stop": "Detener",
+  "delete": "Eliminar",
+  "save": "Guardar"
+}

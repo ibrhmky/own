@@ -51,30 +51,8 @@ enum View {
     Settings,
 }
 
-fn t<'a>(lang: &str, key: &'a str) -> &'a str {
-    match (lang, key) {
-        ("tr", "profiles") => "Profiller",
-        ("tr", "pool") => "Proxy havuzu",
-        ("tr", "catalog") => "Eklentiler",
-        ("tr", "sites") => "Siteler",
-        ("tr", "settings") => "Ayarlar",
-        ("de", "profiles") => "Profile",
-        ("de", "pool") => "Proxy-Pool",
-        ("de", "settings") => "Einstellungen",
-        ("es", "profiles") => "Perfiles",
-        ("es", "pool") => "Proxies",
-        ("es", "settings") => "Ajustes",
-        ("ru", "profiles") => "Профили",
-        ("ru", "settings") => "Настройки",
-        (_, "profiles") => "Profiles",
-        (_, "pool") => "Proxy pool",
-        (_, "catalog") => "Extensions",
-        (_, "sites") => "Sites",
-        (_, "robot") => "Cookie robot",
-        (_, "activity") => "Activity",
-        (_, "settings") => "Settings",
-        _ => key,
-    }
+fn t(lang: &str, key: &str) -> String {
+    own::i18n::tr(lang, key)
 }
 
 #[derive(PartialEq, Clone, Copy)]
@@ -541,7 +519,7 @@ impl eframe::App for App {
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("+ New profile").clicked() {
+                    if ui.button(t(&self.lang, "new_profile")).clicked() {
                         let n = format!("profile-{}", self.profiles.len() + 1);
                         if let Ok(p) = profile::new_profile(&n, "", None, "https://browserleaks.com/canvas") {
                             self.reload();
@@ -915,14 +893,14 @@ impl eframe::App for App {
             ui.separator();
             ui.horizontal(|ui| {
                 if running {
-                    if ui.button("Stop").clicked() {
+                    if ui.button(t(&self.lang, "stop")).clicked() {
                         let _ = self.tx.send(Cmd::Stop(id.clone()));
                     }
-                    if ui.button("Show fingerprint").clicked() {
+                    if ui.button(t(&self.lang, "fingerprint")).clicked() {
                         let _ = self.tx.send(Cmd::Probe(id.clone()));
                     }
                 } else {
-                    if ui.button(RichText::new("Run").strong()).clicked() {
+                    if ui.button(RichText::new(t(&self.lang, "run")).strong()).clicked() {
                         self.save(ctx);
                         if let Some(p) = self.profiles.iter().find(|p| p.id == id).cloned() {
                             self.start_profile(p);
@@ -930,7 +908,7 @@ impl eframe::App for App {
                     }
                 }
                 let rec_on = own::recorder::active(&id).is_some();
-                if ui.button(if rec_on { "Stop rec" } else { "Record" }).on_hover_text("~1 fps screen recording, 30 min cap").clicked() {
+                if ui.button(if rec_on { t(&self.lang, "stop_rec") } else { t(&self.lang, "record") }).on_hover_text("~1 fps screen recording, 30 min cap").clicked() {
                     if rec_on {
                         match own::recorder::finish(&id) {
                             Some(d) => self.status = format!("recording saved: {}", d.display()),
@@ -943,7 +921,7 @@ impl eframe::App for App {
                         }
                     }
                 }
-                if ui.button("Diagnose").on_hover_text("write a redacted zip for a bug report").clicked() {
+                if ui.button(t(&self.lang, "diagnose")).on_hover_text("write a redacted zip for a bug report").clicked() {
                     match own::diag::bundle(&id) {
                         Ok(p) => {
                             ctx.copy_text(p.display().to_string());
@@ -952,24 +930,24 @@ impl eframe::App for App {
                         Err(e) => self.fail("diagnostics failed", e),
                     }
                 }
-                if ui.button("Randomize").clicked() {
+                if ui.button(t(&self.lang, "randomize")).clicked() {
                     self.randomize(ctx);
                 }
-                if ui.button("Duplicate").clicked() {
+                if ui.button(t(&self.lang, "duplicate")).clicked() {
                     if let Ok(c) = profile::duplicate(&id) {
                         self.reload();
                         self.select(c.id);
                         self.status = "duplicated".into();
                     }
                 }
-                if ui.button("Export").clicked() {
+                if ui.button(t(&self.lang, "export")).clicked() {
                     if let Ok(txt) = profile::export_json(&id) {
                         let path = profile::dir_for(&id).join("export.json");
                         let _ = std::fs::write(&path, txt);
                         self.status = format!("exported to {}", path.display());
                     }
                 }
-                if ui.button("Share link").clicked() {
+                if ui.button(t(&self.lang, "share")).clicked() {
                     if let Ok(link) = profile::share_link(&id) {
                         ctx.copy_text(link.clone());
                         self.status = "share link copied".into();
@@ -987,12 +965,12 @@ impl eframe::App for App {
                         self.status = format!("put a profile json at {}", path.display());
                     }
                 }
-                if ui.button("Repair").clicked() {
+                if ui.button(t(&self.lang, "repair")).clicked() {
                     let _ = profile::repair(&id);
                     self.reload();
                     self.status = "repaired".into();
                 }
-                if ui.button("Delete").clicked() {
+                if ui.button(t(&self.lang, "delete")).clicked() {
                     let _ = self.tx.send(Cmd::Stop(id.clone()));
                     let _ = std::fs::remove_dir_all(profile::dir_for(&id));
                     self.reload();
@@ -1914,6 +1892,9 @@ fn app_icon() -> egui::IconData {
 }
 
 fn main() -> eframe::Result<()> {
+    // background tasks need a runtime; the app keeps one for its lifetime
+    let rt_for_main = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let _guard = rt_for_main.enter();
     own::proxy_rotate::spawn_health();
     own::sync_dir::spawn();
     let (cmd_tx, cmd_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -1965,6 +1946,8 @@ fn main() -> eframe::Result<()> {
     let _ = tx.send(Cmd::Shutdown);
     Ok(())
 }
+
+
 
 
 

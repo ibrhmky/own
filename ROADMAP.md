@@ -94,7 +94,7 @@ radius of GoLogin changing it.
 - Prove: known ID installs and loads at launch; bad ID fails cleanly.
 - Effort: 6h.
 
-### 2.3 i18n scaffolding
+### 2.3 i18n scaffolding  (done: lang files, tr wired, fallback)
 - Extract UI strings to `lang/en.json`, add `tr.json`; keep the existing five
   planned locales as stubs, fall back to English.
 - Prove: switching locale changes labels; missing key falls back.

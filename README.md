@@ -32,6 +32,10 @@ add the `own.local` hosts line when writable, and create a Start Menu entry.
 redacted zip: versions, engine verdict, activity tail, crash-dump list, browser
 log, fingerprint. No cookies, tokens or proxy passwords.
 
+### Languages
+
+UI strings live in `assets/lang/<code>.json` (en, tr, de, es, ru) with an optional override file under `%APPDATA%\OwnBrowser\lang`. Missing keys fall back to English, then to the key itself. `own lang` lists the tables, `own lang set <code>` switches; navigation and the profile toolbar are wired so far, the rest of the screens is the next pass.
+
 ### Extensions by store id
 
 `own ext install <id> [profile]` (or `own_ext_install` over MCP) resolves the CRX from the Web Store update service, strips the Cr24 wrapper, unpacks it into the library under its id and, when a profile is given, attaches it for `--load-extension`. Names come from the manifest with `__MSG_` lookup.

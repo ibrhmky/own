@@ -1,0 +1,13 @@
+{
+  "profiles": "Profile",
+  "pool": "Proxy-Pool",
+  "catalog": "Erweiterungen",
+  "sites": "Seiten",
+  "settings": "Einstellungen",
+  "new_profile": "+ Neues Profil",
+  "run": "Starten",
+  "stop": "Stoppen",
+  "diagnose": "Diagnose",
+  "delete": "Löschen",
+  "save": "Speichern"
+}

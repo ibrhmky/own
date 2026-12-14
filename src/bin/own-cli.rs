@@ -546,6 +546,23 @@ async fn main() -> Result<()> {
                 _ => usage(),
             }
         }
+        "lang" => {
+            let sub = args.get(1).cloned().unwrap_or_else(|| "list".into());
+            match sub.as_str() {
+                "set" => {
+                    let code = args.get(2).cloned().unwrap_or_else(|| "en".into());
+                    let mut s = own::settings::load();
+                    s.language = code.clone();
+                    own::settings::save(&s)?;
+                    println!("language={code}");
+                }
+                _ => {
+                    for l in own::i18n::languages() {
+                        println!("{l}\t{}\t{}", own::i18n::tr(&l, "profiles"), own::i18n::tr(&l, "settings"));
+                    }
+                }
+            }
+        }
         "ext" => {
             let sub = args.get(1).cloned().unwrap_or_else(|| "list".into());
             match sub.as_str() {
@@ -667,6 +684,7 @@ fn stop(p: &Profile) -> Result<()> {
     println!("stopped {}", p.id);
     Ok(())
 }
+
 
 
 
