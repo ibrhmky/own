@@ -61,7 +61,7 @@ pub fn rotate(p: &mut Profile) -> Result<String> {
             .filter(|e| e.budget_seconds == 0 || e.used_seconds < e.budget_seconds)
             .cloned()
             .collect();
-        v.sort_by_key(|e| e.latency_ms);
+        v.sort_by_key(|e| -proxy_pool::score(e));
         v
     };
     let mut candidates = usable(want_tls);
@@ -160,6 +160,10 @@ pub async fn health_pass() {
     let mut pool = proxy_pool::load();
     for (url, ok) in results {
         if let Some(e) = pool.iter_mut().find(|e| e.url == url) {
+            e.checks = e.checks.saturating_add(1);
+            if !ok {
+                e.fails = e.fails.saturating_add(1);
+            }
             e.ok = ok;
             e.checked = profile::now();
         }

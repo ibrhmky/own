@@ -549,6 +549,19 @@ async fn main() -> Result<()> {
                 _ => usage(),
             }
         }
+        "update" => {
+            match own::update::latest().await {
+                Ok(l) => {
+                    let cur = env!("CARGO_PKG_VERSION");
+                    if own::update::newer(&l.tag, cur) {
+                        println!("update available: {cur} -> {} ({})", l.tag, l.url);
+                    } else {
+                        println!("up to date ({cur}, latest {})", l.tag);
+                    }
+                }
+                Err(e) => println!("update check failed: {e}"),
+            }
+        }
         "lang" => {
             let sub = args.get(1).cloned().unwrap_or_else(|| "list".into());
             match sub.as_str() {

@@ -111,3 +111,24 @@ Launch switches that feed it: `--gologin-run-token`, `--gologin-profile-token`,
 `own` now writes the same `gologin.*` preference block into each profile
 (`Default/Preferences`) so a patched build would honour it unchanged, and reads
 the same values in its preload. See `src/prefs.rs`.
+
+## Decision gate: when do we build our own Chromium?
+
+The leased engine (Orbita 158) is patched once and pinned by hash. Building our
+own is a days-of-machine-time job (depot_tools, 60-100 GB, hours per build, a
+rebase per Chrome release), so it is taken only when the evidence demands it:
+
+1. **The leased build breaks twice in one quarter** in a way the fallback cannot
+   cover (protocol change in the key exchange, or patched surfaces lost), or
+2. **a surface we need cannot be shimmed**: glyph-level font metrics, canvas
+   rasteriser noise inside the compositor, WebGL parameter tables read outside
+   JS reach, or
+3. a redistribution or licence concern forces an independent binary.
+
+Until then: keep three pinned builds, prefer TLS-capable proxies, and patch the
+shim (inject.rs) for depth we can reach from JS/CSS.
+
+If the gate trips, start from the patch list in this document: prefs are already
+written by prefs.rs (55 `gologin.*` keys), the hook point is
+`gologin_main_parts.cc`, and the mojo seams are `GologinConfigInterface` and
+`GologinProxyInfoInterface`.

@@ -32,6 +32,13 @@ add the `own.local` hosts line when writable, and create a Start Menu entry.
 redacted zip: versions, engine verdict, activity tail, crash-dump list, browser
 log, fingerprint. No cookies, tokens or proxy passwords.
 
+### Update check and audit
+
+`own update` compares the running version with the latest GitHub release.
+Every `/api` call writes an `api` activity line with the resolved role and
+method/path. Proxy entries carry check/fail counts; rotation and `best_for` rank
+by a score that prefers TLS-capable, low-latency, proven proxies.
+
 ### Languages
 
 UI strings live in `assets/lang/<code>.json` (en, tr, de, es, ru) with an optional override file under `%APPDATA%\OwnBrowser\lang`. Missing keys fall back to English, then to the key itself. `own lang` lists the tables, `own lang set <code>` switches; navigation and the profile toolbar are wired so far, the rest of the screens is the next pass.

@@ -18,6 +18,11 @@ pub struct ProxyEntry {
     pub latency_ms: u64,
     #[serde(default)]
     pub ok: bool,
+    /// probe outcomes so far; the score prefers proven entries
+    #[serde(default)]
+    pub checks: u32,
+    #[serde(default)]
+    pub fails: u32,
     /// carries TLS (CONNECT); many free HTTP proxies only forward plain HTTP
     #[serde(default)]
     pub tls: bool,
@@ -59,7 +64,7 @@ pub fn add(text: &str) -> Result<usize> {
         if list.iter().any(|e| e.url == url) {
             continue;
         }
-        list.push(ProxyEntry { url, label, country: String::new(), latency_ms: 0, ok: false, tls: false, checked: String::new(), used_seconds: 0, budget_seconds: 0 });
+        list.push(ProxyEntry { url, label, country: String::new(), latency_ms: 0, ok: false, tls: false, checks: 0, fails: 0, checked: String::new(), used_seconds: 0, budget_seconds: 0 });
         n += 1;
     }
     save(&list)?;
@@ -139,6 +144,16 @@ pub fn set_budget(url: &str, seconds: u64) -> Result<()> {
 }
 
 /// Error text when the proxy has no budget left.
+/// Higher is better: healthy first, TLS-capable next, then latency, penalising
+/// entries that failed earlier probes.
+pub fn score(e: &ProxyEntry) -> i64 {
+    if !e.ok {
+        return -1;
+    }
+    let base = if e.tls { 10_000 } else { 0 };
+    base + 4_000 - e.latency_ms.min(4_000) as i64 - (e.fails as i64) * 300
+}
+
 pub fn budget_error(url: &str) -> Option<String> {
     load()
         .into_iter()

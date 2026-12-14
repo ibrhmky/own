@@ -77,6 +77,10 @@ async fn handle(
             return respond(&mut stream, 401, "application/json", r#"{"error":"bad token"}"#).await;
         }
     }
+    // audit trail: one line per API call, with the resolved role
+    if path.starts_with("/api/") || path.starts_with("/view/") {
+        crate::activity::log("api", "-", &format!("{role} {method} {path}"));
+    }
     let destructive = path.ends_with("/delete") || path.ends_with("/repair") || (method == "POST" && path == "/api/settings");
     if destructive && !crate::users::can_admin(&role) {
         return respond(&mut stream, 403, "application/json", r#"{"error":"requires admin"}"#).await;

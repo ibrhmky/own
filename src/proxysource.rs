@@ -136,6 +136,8 @@ pub async fn probe(host: &str) -> Option<ProxyEntry> {
         .unwrap_or(false);
     Some(ProxyEntry {
         tls,
+        checks: 0,
+        fails: 0,
         url: spec,
         label: "auto".into(),
         country,
@@ -170,8 +172,15 @@ pub async fn refresh(want_country: Option<&str>, limit: usize) -> Result<Vec<Pro
 
     let mut pool = proxy_pool::load();
     for e in &kept {
+        let mut fresh = e.clone();
+        if let Some(old) = pool.iter().find(|p| p.url == e.url) {
+            fresh.checks = old.checks + 1;
+            fresh.fails = old.fails;
+        } else {
+            fresh.checks = 1;
+        }
         pool.retain(|p| p.url != e.url);
-        pool.push(e.clone());
+        pool.push(fresh);
     }
     proxy_pool::save(&pool)?;
     Ok(kept)
@@ -184,7 +193,7 @@ pub fn best_for(country: &str) -> Option<ProxyEntry> {
         .filter(|e| e.ok && e.country.eq_ignore_ascii_case(country))
         .filter(|e| e.budget_seconds == 0 || e.used_seconds < e.budget_seconds)
         .collect();
-    list.sort_by_key(|e| e.latency_ms);
+    list.sort_by_key(|e| -proxy_pool::score(e));
     list.into_iter().next()
 }
 

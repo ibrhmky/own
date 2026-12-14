@@ -119,15 +119,16 @@ radius of GoLogin changing it.
    gate written into `PATCHES.md`. (**human** decision, days of machine time)
 
 ### 3.2 Proxy product
-- Until a paid network is justified: multi-source scoring (uptime per source),
-  country stock floors with alerting, and a "known good" pinned subset.
+- Done: health-sweep outcomes feed a score (TLS first, then latency minus past
+  failures), rotation and best_for rank by it, and countries under three healthy
+  entries are topped up.
 - Later **human**: decide on a metered vendor; `proxy.rs` already speaks
   user:pass upstreams so the swap is contained.
 - Effort: 8h now.
 
 ### 3.3 Cloud and teams (decision-dependent)
-- Interim: roles/tokens/PIN already exist locally; add an audit line per API
-  call (2h).
+- Done: roles/tokens/PIN locally; every /api call now writes an activity line
+  with the resolved role and method/path.
 - If a backend is ever funded: profiles + sync + invites are the first slice;
   billing, mobile and hosted browsers come after. **human** decision, not
   scheduled here.
@@ -135,8 +136,8 @@ radius of GoLogin changing it.
 ### 3.4 Distribution finish
 - Signing: waiting on SignPath approval; wire `SIGNPATH_*` when it lands, sign
   binaries first and build the installer payload from signed files.
-- Auto-update: check our own release feed, verify hash, swap, keep one rollback
-  version. 6h, after signing.
+- Update check done: own update compares the running version with the latest
+  GitHub release and prints the link. Download+swap and rollback stay after signing.
 - **human**: certificate or store listing if SignPath is refused.
 
 ## Order and dependencies

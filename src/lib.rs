@@ -27,11 +27,13 @@ pub mod server;
 pub mod selftest;
 pub mod session;
 pub mod stream;
+pub mod update;
 pub mod users;
 pub mod vault;
 pub mod sys;
 
 pub use profile::{Fingerprint, Profile};
+
 
 
 
