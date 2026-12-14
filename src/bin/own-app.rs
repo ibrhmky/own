@@ -106,6 +106,7 @@ struct App {
     frames: u32,
     shot_done: bool,
     autostart: bool,
+    engine_update: Option<u32>,
     start_min: bool,
     cookie_count: Option<usize>,
     view: View,
@@ -224,6 +225,7 @@ impl App {
             frames: 0,
             shot_done: false,
             autostart: std::env::var("OWN_AUTOSTART").is_ok(),
+            engine_update: own::engine_orbita::update_available().map(|b| b.version),
             start_min: std::env::var("OWN_MINIMIZED").is_ok(),
             cookie_count: None,
             view: View::Profiles,
@@ -988,14 +990,23 @@ impl eframe::App for App {
                             ui.label("");
                             match own::engine_orbita::exe() {
                                 Ok(e) if cur == "orbita" => {
-                                    ui.label(RichText::new(format!("binary: {}", e.display())).color(DIM).size(11.0))
+                                    ui.label(RichText::new(format!("binary: {}", e.display())).color(DIM).size(11.0));
+                                    if let Some(v) = self.engine_update {
+                                        ui.label(
+                                            RichText::new(format!("newer build {v} found - pin it with: own engine pin {v}"))
+                                                .color(ACCENT)
+                                                .size(11.0),
+                                        );
+                                    }
                                 }
                                 Ok(_) => {
-                                    ui.label(RichText::new("orbita binary found — install GoLogin or copy its browser folder").color(DIM).size(11.0))
+                                    ui.label(RichText::new("orbita binary found - install GoLogin or copy its browser folder").color(DIM).size(11.0));
                                 }
-                                Err(e) => ui.label(
-                                    RichText::new(format!("no engine binary: {e}")).color(Color32::from_rgb(240, 130, 130)).size(11.0),
-                                ),
+                                Err(e) => {
+                                    ui.label(
+                                        RichText::new(format!("no engine binary: {e}")).color(Color32::from_rgb(240, 130, 130)).size(11.0),
+                                    );
+                                }
                             };
                             ui.end_row();
                         }
@@ -1817,6 +1828,7 @@ fn main() -> eframe::Result<()> {
     let _ = tx.send(Cmd::Shutdown);
     Ok(())
 }
+
 
 
 
