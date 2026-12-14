@@ -1788,6 +1788,22 @@ fn worker(mut rx: tokio::sync::mpsc::UnboundedReceiver<Cmd>, tx: Sender<Evt>, ru
     });
 }
 
+#[cfg(not(windows))]
+mod w32 {
+    // no Win32 window repair elsewhere; the launch path here is plain
+    pub fn own_window() -> Option<isize> {
+        None
+    }
+    pub fn width_of(_h: isize) -> i32 {
+        0
+    }
+    pub fn repair(_h: isize) {}
+    pub fn iconic(_h: isize) -> bool {
+        false
+    }
+    pub fn unminimize(_h: isize) {}
+    pub fn resize_only(_h: isize) {}
+}
 #[cfg(windows)]
 mod w32 {
     #[link(name = "user32")]
