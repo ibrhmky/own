@@ -79,8 +79,8 @@ fn pin_copies_a_build_and_writes_its_manifest() {
 
 #[test]
 fn version_reads_from_the_directory_name() {
-    let p = std::path::Path::new(r"C:\x\engine\orbita-browser-158\chrome.exe");
-    assert_eq!(own::engine_orbita::version_of(p), Some(158));
+    let p = std::path::Path::new("x").join("engine").join("orbita-browser-158").join("chrome.exe");
+    assert_eq!(own::engine_orbita::version_of(&p), Some(158));
 }
 
 
