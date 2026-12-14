@@ -147,7 +147,13 @@ impl Server {
                 "name": "own_tabs",
                 "description": "List open tabs (type, title, url) of a running profile.",
                 "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
-            },            {
+            },
+            {
+                "name": "own_diag",
+                "description": "Write a redacted diagnostics zip for a profile (versions, engine verdict, activity, crash dumps, log tail) and return its path.",
+                "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
+            },
+            {
                 "name": "own_engine_pin",
                 "description": "Pin an engine build (newest, or the given version) into the app's own engine directory, rotate the previous pin and rewrite the hash manifest.",
                 "inputSchema": s(json!({ "version": { "type": "integer" } }), &[])
@@ -355,6 +361,11 @@ impl Server {
                 }
                 Ok(out)
             }
+            "own_diag" => {
+                let p = profile::load(&sarg("id"))?;
+                let path = own::diag::bundle(&p.id)?;
+                Ok(path.display().to_string())
+            }
             "own_engine_pin" => {
                 let want: u32 = args.get("version").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
                 let build = own::engine_orbita::builds()
@@ -433,6 +444,7 @@ async fn main() -> Result<()> {
     }
     Ok(())
 }
+
 
 
 

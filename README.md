@@ -26,6 +26,12 @@ add the `own.local` hosts line when writable, and create a Start Menu entry.
 `uninstall.exe` reverses it and keeps profiles. Needs Windows 10/11 x64 and
 ~2 GB free.
 
+### Diagnostics
+
+`own diag <profile>`, the Diagnose button or `own_diag` over MCP write a
+redacted zip: versions, engine verdict, activity tail, crash-dump list, browser
+log, fingerprint. No cookies, tokens or proxy passwords.
+
 ### Unsigned builds
 
 Windows shows "Windows protected your PC" once per download; choose *More info

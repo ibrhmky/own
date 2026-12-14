@@ -25,7 +25,7 @@ radius of GoLogin changing it.
 - Effort: 4h. Risk: their CDN layout may change — fall back to checking the
   official installer's version resource.
 
-### 0.2 Diagnostics bundle
+### 0.2 Diagnostics bundle  (done: own diag, Diagnose button, own_diag, redactor)
 - One action writes a zip: app/engine versions, manifest verdict, last 200
   activity lines, tail of `chrome_debug.log`, `chrome://crashes` copy, profile
   fingerprint dump, proxy state with credentials redacted.

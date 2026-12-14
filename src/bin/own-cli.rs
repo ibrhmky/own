@@ -48,6 +48,11 @@ async fn main() -> Result<()> {
             }
         }
         "stop" => stop(&load(&args)?)?,
+        "diag" => {
+            let p = load(&args)?;
+            let path = own::diag::bundle(&p.id)?;
+            println!("{}", path.display());
+        }
         "fp" => {
             let p = load(&args)?;
             let port: u16 = std::fs::read_to_string(profile::dir_for(&p.id).join("port"))?.trim().parse()?;
@@ -517,4 +522,5 @@ fn stop(p: &Profile) -> Result<()> {
     println!("stopped {}", p.id);
     Ok(())
 }
+
 

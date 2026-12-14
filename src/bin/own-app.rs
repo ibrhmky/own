@@ -891,6 +891,15 @@ impl eframe::App for App {
                         }
                     }
                 }
+                if ui.button("Diagnose").on_hover_text("write a redacted zip for a bug report").clicked() {
+                    match own::diag::bundle(&id) {
+                        Ok(p) => {
+                            ctx.copy_text(p.display().to_string());
+                            self.status = format!("diagnostics: {} (path copied)", p.display());
+                        }
+                        Err(e) => self.status = format!("diagnostics failed: {e}"),
+                    }
+                }
                 if ui.button("Randomize").clicked() {
                     self.randomize(ctx);
                 }
