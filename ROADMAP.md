@@ -42,7 +42,7 @@ radius of GoLogin changing it.
   mtime ordering.
 - Effort: 4h.
 
-### 0.4 Error surface
+### 0.4 Error surface  (done: one-line status, copyable chain, dismiss)
 - Replace raw `anyhow` chains in the UI with a short message plus a copyable
   detail block; keep the chain for the log.
 - Prove: forced failure (missing engine) shows the short text and the detail

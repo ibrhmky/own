@@ -107,6 +107,7 @@ struct App {
     shot_done: bool,
     autostart: bool,
     engine_update: Option<u32>,
+    error_detail: Option<String>,
     start_min: bool,
     cookie_count: Option<usize>,
     view: View,
@@ -226,6 +227,7 @@ impl App {
             shot_done: false,
             autostart: std::env::var("OWN_AUTOSTART").is_ok(),
             engine_update: own::engine_orbita::update_available().map(|b| b.version),
+            error_detail: None,
             start_min: std::env::var("OWN_MINIMIZED").is_ok(),
             cookie_count: None,
             view: View::Profiles,
@@ -254,7 +256,7 @@ impl App {
             match own::engine_orbita::exe() {
                 Ok(e) => self.status = format!("starting on orbita ({})", e.display()),
                 Err(e) => {
-                    self.status = format!("orbita engine missing: {e}");
+                    self.fail("orbita engine missing", e);
                     return;
                 }
             }
@@ -262,6 +264,14 @@ impl App {
             self.status = "starting.".into();
         }
         let _ = self.tx.send(Cmd::Start(p));
+    }
+
+    /// One line in the status bar, the whole chain kept for copying.
+    fn fail(&mut self, prefix: &str, e: impl std::fmt::Display) {
+        let full = format!("{e:#}");
+        let short: String = full.lines().next().unwrap_or("error").chars().take(110).collect();
+        self.status = format!("{prefix}: {short}");
+        self.error_detail = Some(full);
     }
 
     fn reload(&mut self) {
@@ -363,7 +373,11 @@ impl App {
                     self.status = "stopped".into();
                 }
                 Evt::Status(s) => self.status = s,
-                Evt::Error(e) => self.status = e,
+                Evt::Error(e) => {
+                    let short: String = e.lines().next().unwrap_or("error").chars().take(110).collect();
+                    self.status = short;
+                    self.error_detail = Some(e);
+                }
                 Evt::Fp(id, text) => {
                     if self.selected.as_deref() == Some(id.as_str()) {
                         self.fp_text = text;
@@ -517,7 +531,7 @@ impl eframe::App for App {
                         let path = profile::root().join("profiles.csv");
                         match own::bulk::export(&path.display().to_string()) {
                             Ok(n) => self.status = format!("exported {n} rows"),
-                            Err(e) => self.status = format!("export failed: {e}"),
+                            Err(e) => self.fail("export failed", e),
                         }
                     }
                 }
@@ -806,7 +820,7 @@ impl eframe::App for App {
                             let dir = own::profile::root().join("sync-out");
                             match own::sync::export_all(&dir) {
                                 Ok(n) => self.status = format!("exported {n} items to {}", dir.display()),
-                                Err(e) => self.status = format!("export failed: {e}"),
+                                Err(e) => self.fail("export failed", e),
                             }
                         }
                         if ui.button("Import workspace…").clicked() {
@@ -816,7 +830,7 @@ impl eframe::App for App {
                                     self.reload();
                                     self.status = format!("imported {n} items");
                                 }
-                                Err(e) => self.status = format!("import failed: {e}"),
+                                Err(e) => self.fail("import failed", e),
                             }
                         }
                         if ui.button("Check updates").clicked() {
@@ -828,7 +842,7 @@ impl eframe::App for App {
                 if ui.button("Save settings").clicked() {
                     match own::settings::save(&settings) {
                         Ok(_) => self.status = "settings saved".into(),
-                        Err(e) => self.status = format!("save failed: {e}"),
+                        Err(e) => self.fail("save failed", e),
                     }
                 }
                 if !self.update_result.is_empty() {
@@ -853,6 +867,19 @@ impl eframe::App for App {
             ui.label(RichText::new(&id).color(DIM).size(11.0));
             if !self.status.is_empty() {
                 ui.label(RichText::new(&self.status).color(ACCENT).size(12.0));
+            }
+            if let Some(detail) = self.error_detail.clone() {
+                ui.horizontal_wrapped(|ui| {
+                    let first = detail.lines().next().unwrap_or("").chars().take(70).collect::<String>();
+                    ui.label(RichText::new(first).color(Color32::from_rgb(240, 130, 130)).size(11.0));
+                    if ui.small_button("copy details").clicked() {
+                        ctx.copy_text(detail.clone());
+                        self.status = "error details copied".into();
+                    }
+                    if ui.small_button("dismiss").clicked() {
+                        self.error_detail = None;
+                    }
+                });
             }
 
             ui.horizontal_wrapped(|ui| {
@@ -901,7 +928,7 @@ impl eframe::App for App {
                     } else {
                         match own::recorder::begin_capture(&id) {
                             Ok(d) => self.status = format!("recording -> {}", d.display()),
-                            Err(e) => self.status = format!("record failed: {e}"),
+                            Err(e) => self.fail("record failed", e),
                         }
                     }
                 }
@@ -911,7 +938,7 @@ impl eframe::App for App {
                             ctx.copy_text(p.display().to_string());
                             self.status = format!("diagnostics: {} (path copied)", p.display());
                         }
-                        Err(e) => self.status = format!("diagnostics failed: {e}"),
+                        Err(e) => self.fail("diagnostics failed", e),
                     }
                 }
                 if ui.button("Randomize").clicked() {
@@ -1582,7 +1609,7 @@ fn worker(mut rx: tokio::sync::mpsc::UnboundedReceiver<Cmd>, tx: Sender<Evt>, ru
                             let mut bad = p.clone();
                             bad.status = "error".into();
                             let _ = profile::save(&bad);
-                            let _ = tx.send(Evt::Error(format!("start failed: {e}")));
+                            let _ = tx.send(Evt::Error(format!("start failed: {e:#}")));
                         }
                     }
                 }
@@ -1851,6 +1878,8 @@ fn main() -> eframe::Result<()> {
     let _ = tx.send(Cmd::Shutdown);
     Ok(())
 }
+
+
 
 
 
