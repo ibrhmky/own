@@ -32,6 +32,10 @@ add the `own.local` hosts line when writable, and create a Start Menu entry.
 redacted zip: versions, engine verdict, activity tail, crash-dump list, browser
 log, fingerprint. No cookies, tokens or proxy passwords.
 
+### Templates
+
+`own tmpl save <profile> <name>` turns a fingerprint into a recipe; `own tmpl new <name> <count> [--locale xx]` stamps out that many profiles with drifted canvas/audio seeds, screens, cores, memory and font subsets while locale, timezone, platform and GPU stay pinned. Also `own_template_save` / `own_template_new` over MCP and a Template row in the editor.
+
 ### Proxy rotation
 
 Per profile: `off` (use the stored proxy), `session` (new proxy each start) or `sticky` with a lifetime. Rotation picks the fastest healthy entry for the profile's country and prefers proxies that actually carry TLS, since most free ones refuse CONNECT. A daily seconds budget refuses the start when spent. A background sweep re-checks the pool every 10 minutes and tops up countries below three healthy entries.`own proxy mode|budget|rotate`, `own_proxy_set|own_proxy_rotate` over MCP, or the Network tab.

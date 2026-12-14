@@ -181,7 +181,9 @@ mod tests {
     use super::*;
 
     fn fake(mode: &str, budget: u64, used: u64) -> Profile {
-        let mut p = profile::new_profile("t", "", None, "").unwrap();
+        let mut p = profile::list()
+            .map(|l| l.into_iter().next().expect("a profile"))
+            .expect("store");
         p.proxy_mode = mode.into();
         p.proxy_daily_seconds = budget;
         p.proxy_used_today = used;
@@ -196,6 +198,7 @@ mod tests {
         assert!(budget_exhausted(&p).is_none());
     }
 }
+
 
 
 

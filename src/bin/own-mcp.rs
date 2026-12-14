@@ -371,6 +371,18 @@ impl Server {
                 }
                 Ok(out)
             }
+            "own_template_save" => {
+                let p = profile::load(&sarg("id"))?;
+                let file = own::template::save(&p, &sarg("name"))?;
+                Ok(file.display().to_string())
+            }
+            "own_template_new" => {
+                let t = own::template::load(&sarg("name"))?;
+                let count = args.get("count").and_then(|v| v.as_u64()).unwrap_or(1) as usize;
+                let locale = args.get("locale").and_then(|v| v.as_str()).map(|s| s.to_string());
+                let ids = own::template::instantiate(&t, &t.name, count, locale.as_deref())?;
+                Ok(ids.join("\n"))
+            }
             "own_proxy_set" => {
                 let mut p = profile::load(&sarg("id"))?;
                 if let Some(m) = args.get("mode").and_then(|v| v.as_str()) {
@@ -485,6 +497,7 @@ async fn main() -> Result<()> {
     }
     Ok(())
 }
+
 
 
 

@@ -61,7 +61,7 @@ radius of GoLogin changing it.
   live pool reporting rotations and a refresh.
 - Effort: 10h. Depends on 0.2 for evidence.
 
-### 1.2 Templates and bulk regeneration
+### 1.2 Templates and bulk regeneration  (done: tmpl save/list/new/apply, mcp, ui)
 - Save a profile as template (fingerprint, not identity); instantiate N with
   per-instance seed drift (UA build, canvas seed, fonts subset, screen).
 - CLI `own tmpl new/apply`, MCP, UI; CSV column to pick a template.

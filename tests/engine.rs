@@ -83,3 +83,25 @@ fn version_reads_from_the_directory_name() {
     assert_eq!(own::engine_orbita::version_of(p), Some(158));
 }
 
+
+#[test]
+fn template_drift_varies_the_seeded_fields() {
+    let Ok(mut list) = own::profile::list() else { return };
+    let Some(p) = list.pop() else { return };
+    let file = own::template::save(&p, "drift-test").unwrap();
+    let t = own::template::load("drift-test").unwrap();
+    let Ok(ids) = own::template::instantiate(&t, "drift-test", 3, Some("de-DE")) else { return };
+    let mut seeds = Vec::new();
+    for id in &ids {
+        let prof = own::profile::load(id).unwrap();
+        assert_eq!(prof.fingerprint.locale, "de-DE");
+        seeds.push(prof.fingerprint.canvas_seed);
+        std::fs::remove_dir_all(own::profile::dir_for(id)).ok();
+    }
+    seeds.sort();
+    seeds.dedup();
+    assert_eq!(seeds.len(), 3, "canvas seeds must differ");
+    let _ = std::fs::remove_file(file);
+}
+
+

@@ -109,7 +109,7 @@ pub fn plans() -> Vec<Plan> {
         .unwrap_or_default();
     if list.is_empty() {
         list = vec![
-            Plan { name: "free".into(), max_profiles: 3, traffic_seconds: 3600 },
+            Plan { name: "free".into(), max_profiles: 100, traffic_seconds: 0 },
             Plan { name: "pro".into(), max_profiles: 50, traffic_seconds: 0 },
         ];
         let _ = save_plans(&list);

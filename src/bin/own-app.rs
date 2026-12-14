@@ -108,6 +108,7 @@ struct App {
     autostart: bool,
     engine_update: Option<u32>,
     error_detail: Option<String>,
+    tmpl_name: String,
     start_min: bool,
     cookie_count: Option<usize>,
     view: View,
@@ -228,6 +229,7 @@ impl App {
             autostart: std::env::var("OWN_AUTOSTART").is_ok(),
             engine_update: own::engine_orbita::update_available().map(|b| b.version),
             error_detail: None,
+            tmpl_name: String::new(),
             start_min: std::env::var("OWN_MINIMIZED").is_ok(),
             cookie_count: None,
             view: View::Profiles,
@@ -1318,6 +1320,33 @@ impl eframe::App for App {
                             ui.label(RichText::new(format!("used today: {}s", p.proxy_used_today)).color(DIM).size(11.0));
                         });
                         ui.end_row();
+                        ui.label("Template");
+                        ui.horizontal(|ui| {
+                            ui.add(egui::TextEdit::singleline(&mut self.tmpl_name).hint_text("name").desired_width(140.0));
+                            if ui.small_button("save as").clicked() && !self.tmpl_name.trim().is_empty() {
+                                let mut prof = p.clone();
+                                prof.fingerprint = self.edit.as_ref().map(|e| e.fingerprint.clone()).unwrap_or_else(|| p.fingerprint.clone());
+                                match own::template::save(&prof, self.tmpl_name.trim()) {
+                                    Ok(f) => self.status = format!("template saved: {}", f.display()),
+                                    Err(e) => self.fail("template save failed", e),
+                                }
+                            }
+                            if ui.small_button("new 1").clicked() && !self.tmpl_name.trim().is_empty() {
+                                match own::template::load(self.tmpl_name.trim())
+                                    .and_then(|t| own::template::instantiate(&t, &t.name, 1, None))
+                                {
+                                    Ok(ids) => {
+                                        self.reload();
+                                        if let Some(id) = ids.first() {
+                                            self.select(id.clone());
+                                        }
+                                        self.status = "created from template".into();
+                                    }
+                                    Err(e) => self.fail("template failed", e),
+                                }
+                            }
+                        });
+                        ui.end_row();
                         ui.label("Cloud browser (CDP ws)");
                         let mut v = p.remote_ws.clone();
                         if ui.add(egui::TextEdit::singleline(&mut v).hint_text("wss://… (leave empty to run locally)")).changed() {
@@ -1926,6 +1955,7 @@ fn main() -> eframe::Result<()> {
     let _ = tx.send(Cmd::Shutdown);
     Ok(())
 }
+
 
 
 

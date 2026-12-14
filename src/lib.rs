@@ -1,6 +1,7 @@
 pub mod cdp;
 pub mod diag;
 pub mod sync;
+pub mod template;
 pub mod robot;
 pub mod bulk;
 pub mod catalog;
@@ -27,6 +28,7 @@ pub mod users;
 pub mod sys;
 
 pub use profile::{Fingerprint, Profile};
+
 
 
 

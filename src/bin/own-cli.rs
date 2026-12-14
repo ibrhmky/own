@@ -467,6 +467,42 @@ async fn main() -> Result<()> {
             profile::save(&prof)?;
             println!("{} engine={} target={}", prof.id, prof.engine, prof.engine_profile);
         }
+        "tmpl" => {
+            let sub = args.get(1).cloned().unwrap_or_else(|| "list".into());
+            match sub.as_str() {
+                "list" => {
+                    for t in own::template::list() {
+                        println!("{t}");
+                    }
+                }
+                "save" => {
+                    let p = own::profile::load(&args.get(2).cloned().unwrap_or_else(|| usage()))?;
+                    let name = args.get(3).cloned().unwrap_or_else(|| usage());
+                    let file = own::template::save(&p, &name)?;
+                    println!("saved {} -> {}", name, file.display());
+                }
+                "new" => {
+                    let name = args.get(2).cloned().unwrap_or_else(|| usage());
+                    let count: usize = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(1);
+                    let t = own::template::load(&name)?;
+                    let locale = flag(&args, "--locale");
+                    for id in own::template::instantiate(&t, &name, count, locale.as_deref())? {
+                        println!("{id}");
+                    }
+                }
+                "apply" => {
+                    let name = args.get(2).cloned().unwrap_or_else(|| usage());
+                    let p = own::profile::load(&args.get(3).cloned().unwrap_or_else(|| usage()))?;
+                    let mut prof = p.clone();
+                    let mut fp = own::template::load(&name)?.fingerprint;
+                    fp.locale = p.fingerprint.locale.clone();
+                    prof.fingerprint = fp;
+                    own::profile::save(&prof)?;
+                    println!("applied {name} to {}", prof.id);
+                }
+                _ => usage(),
+            }
+        }
         "proxy" => {
             let sub = args.get(1).cloned().unwrap_or_else(|| usage());
             if sub == "health" {
@@ -565,6 +601,8 @@ fn stop(p: &Profile) -> Result<()> {
     println!("stopped {}", p.id);
     Ok(())
 }
+
+
 
 
 
