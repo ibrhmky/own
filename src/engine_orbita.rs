@@ -242,6 +242,160 @@ pub async fn licence_port() -> Result<u16> {
     Ok(port)
 }
 
+pub struct Build {
+    pub version: u32,
+    pub path: PathBuf,
+    pub origin: String,
+}
+
+fn engine_roots() -> Vec<(PathBuf, String)> {
+    let mut roots = Vec::new();
+    if let Ok(me) = std::env::current_exe() {
+        if let Some(dir) = me.parent() {
+            roots.push((dir.join("engine"), "bundled".to_string()));
+            roots.push((dir.join("..").join("..").join("engine"), "bundled".to_string()));
+        }
+    }
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        roots.push((PathBuf::from(local).join("OwnBrowser").join("engine"), "bundled".to_string()));
+    }
+    if let Ok(home) = std::env::var("USERPROFILE") {
+        roots.push((PathBuf::from(home).join(".gologin").join("browser"), "gologin".to_string()));
+    }
+    if let Ok(dir) = std::env::var("OWN_ENGINE_DIR") {
+        roots.push((PathBuf::from(dir), "bundled".to_string()));
+    }
+    roots
+}
+
+/// Every build we can see, newest first. `origin` tells where it came from:
+/// a build under `.gologin` appears when their app updates itself.
+pub fn builds() -> Vec<Build> {
+    let mut out: Vec<Build> = Vec::new();
+    for (root, origin) in engine_roots() {
+        let Ok(rd) = std::fs::read_dir(&root) else { continue };
+        for dir in rd.flatten() {
+            let name = dir.file_name().to_string_lossy().to_string();
+            let Some(ver) = name.strip_prefix("orbita-browser-") else { continue };
+            let Ok(ver) = ver.parse::<u32>() else { continue };
+            if dir.path().join("chrome.exe").is_file() {
+                out.push(Build { version: ver, path: dir.path(), origin: origin.clone() });
+            }
+        }
+    }
+    out.sort_by(|a, b| b.version.cmp(&a.version));
+    out.dedup_by(|a, b| a.path == b.path);
+    out
+}
+
+/// A build newer than the one currently in use, if any.
+pub fn update_available() -> Option<Build> {
+    let current = exe().ok().and_then(|e| version_of(&e))?;
+    builds().into_iter().find(|b| b.version > current)
+}
+
+pub fn version_of(exe: &std::path::Path) -> Option<u32> {
+    exe.ancestors()
+        .filter_map(|a| a.file_name()?.to_str())
+        .find_map(|n| n.strip_prefix("orbita-browser-")?.parse::<u32>().ok())
+}
+
+/// Install a build into our own engine directory, rotate the previous pin and
+/// rewrite the hash manifest, so an update is an explicit act with evidence.
+pub fn pin(build: &Build) -> Result<PathBuf> {
+    let root = engine_dir()?;
+    let dest = root.join(format!("orbita-browser-{}", build.version));
+    // copy beside first: the source may be the very directory we replace
+    let tmp = root.join(format!(".tmp-{}", build.version));
+    let _ = std::fs::remove_dir_all(&tmp);
+    copy_tree(&build.path, &tmp)?;
+    if dest.exists() && dest != build.path {
+        std::fs::remove_dir_all(&dest)?;
+    } else if dest == build.path {
+        // already in place and now duplicated in tmp
+        std::fs::remove_dir_all(&dest)?;
+    }
+    std::fs::rename(&tmp, &dest)?;
+
+    // keep exactly one previous version for rollback
+    for other in std::fs::read_dir(&root)?.flatten() {
+        let name = other.file_name().to_string_lossy().to_string();
+        if let Some(v) = name.strip_prefix("old-") {
+            let _ = std::fs::remove_dir_all(other.path());
+            let _ = v;
+        }
+        if let Some(v) = name.strip_prefix("orbita-browser-") {
+            if v.parse::<u32>().ok() == Some(build.version) {
+                continue;
+            }
+            let _ = std::fs::rename(other.path(), root.join(format!("old-{v}")));
+        }
+    }
+
+    write_manifest(&root, &dest)?;
+    Ok(dest)
+}
+
+/// Where our own engine builds live (next to the app or in the dev tree).
+pub fn engine_dir() -> Result<PathBuf> {
+    if let Ok(dir) = std::env::var("OWN_ENGINE_DIR") {
+        std::fs::create_dir_all(&dir).ok();
+        return Ok(PathBuf::from(dir));
+    }
+    let me = std::env::current_exe()?;
+    let dir = me.parent().context("no exe dir")?;
+    let bundled = dir.join("engine");
+    if bundled.exists() {
+        return Ok(bundled);
+    }
+    let dev = dir.join("..").join("..").join("engine");
+    if dev.exists() {
+        return Ok(dev);
+    }
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        let p = PathBuf::from(local).join("OwnBrowser").join("engine");
+        std::fs::create_dir_all(&p).ok();
+        return Ok(p);
+    }
+    Ok(bundled)
+}
+
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)?.flatten() {
+        let src = entry.path();
+        let dst = to.join(entry.file_name());
+        if src.is_dir() {
+            copy_tree(&src, &dst)?;
+        } else {
+            std::fs::copy(&src, &dst)?;
+        }
+    }
+    Ok(())
+}
+
+fn write_manifest(root: &std::path::Path, dest: &std::path::Path) -> Result<()> {
+    let sub = dest.file_name().context("dest name")?.to_string_lossy().to_string();
+    let mut entries = vec![(format!("{sub}/chrome.exe"), dest.join("chrome.exe"))];
+    if let Ok(rd) = std::fs::read_dir(dest) {
+        for d in rd.flatten() {
+            let dll = d.path().join("chrome.dll");
+            if dll.is_file() {
+                let name = d.file_name().to_string_lossy().to_string();
+                entries.push((format!("{sub}/{name}/chrome.dll"), dll));
+            }
+        }
+    }
+    let mut text = String::new();
+    for (rel, path) in entries {
+        if let Some(h) = sha256(&path) {
+            text.push_str(&format!("{h}  {rel}\n"));
+        }
+    }
+    std::fs::write(root.join("engine.sha256"), text)?;
+    Ok(())
+}
+
 /// SHA-256 of a file, streaming.
 fn sha256(path: &std::path::Path) -> Option<String> {
     use sha2::{Digest, Sha256};
@@ -405,6 +559,9 @@ fn ensure_acl(exe: &std::path::Path) -> Result<()> {
 /// Prepare the profile for the licence check and launch the patched browser.
 pub async fn start(p: &Profile, proxy_server: &str) -> Result<(std::process::Child, u16)> {
     let exe = exe()?;
+    if let Some(b) = update_available() {
+        eprintln!("[engine] newer build available: {} at {} (own engine pin {})", b.version, b.path.display(), b.version);
+    }
     ensure_acl(&exe)?;
     let port = licence_port().await?;
     let host = licence_host(port)?;
@@ -492,6 +649,9 @@ pub async fn start(p: &Profile, proxy_server: &str) -> Result<(std::process::Chi
 
     crate::launch::launch_with(&exe, p, proxy_server, false, &extra)
 }
+
+
+
 
 
 

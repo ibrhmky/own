@@ -147,10 +147,14 @@ impl Server {
                 "name": "own_tabs",
                 "description": "List open tabs (type, title, url) of a running profile.",
                 "inputSchema": s(json!({ "id": { "type": "string" } }), &["id"])
+            },            {
+                "name": "own_engine_pin",
+                "description": "Pin an engine build (newest, or the given version) into the app's own engine directory, rotate the previous pin and rewrite the hash manifest.",
+                "inputSchema": s(json!({ "version": { "type": "integer" } }), &[])
             },
             {
                 "name": "own_engine_status",
-                "description": "Where the engine binary resolves from and whether it matches the shipped hashes.",
+                "description": "Where the engine binary resolves from, its version, whether it matches the shipped hashes, and whether a newer local build exists.",
                 "inputSchema": s(json!({}), &[])
             }
         ] })
@@ -336,10 +340,30 @@ impl Server {
                 }
                 Ok(out.join("\n"))
             }
-            "own_engine_status" => match own::engine_orbita::exe() {
-                Ok(e) => Ok(format!("engine: {}\nverified: {}", e.display(), own::engine_orbita::verify(&e))),
-                Err(e) => Ok(format!("no engine: {e}")),
-            },
+            "own_engine_status" => {
+                let mut out = String::new();
+                match own::engine_orbita::exe() {
+                    Ok(e) => {
+                        let v = own::engine_orbita::version_of(&e).map(|v| v.to_string()).unwrap_or_else(|| "?".into());
+                        out.push_str(&format!("engine: {}\nversion: {v}\nverified: {}\n", e.display(), own::engine_orbita::verify(&e)));
+                    }
+                    Err(e) => out.push_str(&format!("no engine: {e}\n")),
+                }
+                match own::engine_orbita::update_available() {
+                    Some(b) => out.push_str(&format!("update available: {} at {} ({})\n", b.version, b.path.display(), b.origin)),
+                    None => out.push_str("up to date\n"),
+                }
+                Ok(out)
+            }
+            "own_engine_pin" => {
+                let want: u32 = args.get("version").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                let build = own::engine_orbita::builds()
+                    .into_iter()
+                    .find(|b| want == 0 || b.version == want)
+                    .ok_or_else(|| anyhow::anyhow!("no such build"))?;
+                let dest = own::engine_orbita::pin(&build)?;
+                Ok(format!("pinned {} -> {}", build.version, dest.display()))
+            }
             other => anyhow::bail!("unknown tool {other}"),
         }
     }
@@ -409,4 +433,6 @@ async fn main() -> Result<()> {
     }
     Ok(())
 }
+
+
 

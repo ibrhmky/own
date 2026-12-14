@@ -12,7 +12,7 @@ Effort is agent-hours unless marked **human**.
 The engine is a leased dependency. Everything in this phase reduces the blast
 radius of GoLogin changing it.
 
-### 0.1 Engine update gate
+### 0.1 Engine update gate  (done: check, pin, manifest rewrite, warning on start)
 - Read the build GoLogin ships (`orbita-browser-<ver>` on their CDN/installer),
   compare with the pinned hash and version.
 - When newer: show version, size, hash, and an explicit "download and pin"

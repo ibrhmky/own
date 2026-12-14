@@ -48,3 +48,38 @@ fn locale_maps_to_country() {
     assert_eq!(own::proxysource::country_for_locale("de-DE"), Some("DE"));
     assert_eq!(own::proxysource::country_for_locale("xx-YY"), None);
 }
+
+#[test]
+fn pin_copies_a_build_and_writes_its_manifest() {
+    let src = temp_dir("pin-src");
+    let dest_root = temp_dir("pin-dest");
+    let build_dir = src.join("orbita-browser-160");
+    fs::create_dir_all(&build_dir).unwrap();
+    fs::write(build_dir.join("chrome.exe"), b"exe").unwrap();
+    fs::create_dir_all(build_dir.join("160.1")).unwrap();
+    fs::write(build_dir.join("160.1").join("chrome.dll"), b"dll").unwrap();
+
+    std::env::set_var("OWN_ENGINE_DIR", &dest_root);
+    let build = own::engine_orbita::Build { version: 160, path: build_dir.clone(), origin: "test".into() };
+    let dest = own::engine_orbita::pin(&build).unwrap();
+
+    assert!(dest.join("chrome.exe").is_file());
+    assert!(dest.join("160.1").join("chrome.dll").is_file());
+    let manifest = fs::read_to_string(dest_root.join("engine.sha256")).unwrap();
+    assert_eq!(manifest.lines().count(), 2);
+
+    // pinning over itself must not lose the tree
+    let again = own::engine_orbita::pin(&build).unwrap();
+    assert!(again.join("chrome.exe").is_file());
+
+    std::env::remove_var("OWN_ENGINE_DIR");
+    let _ = fs::remove_dir_all(&src);
+    let _ = fs::remove_dir_all(&dest_root);
+}
+
+#[test]
+fn version_reads_from_the_directory_name() {
+    let p = std::path::Path::new(r"C:\x\engine\orbita-browser-158\chrome.exe");
+    assert_eq!(own::engine_orbita::version_of(p), Some(158));
+}
+

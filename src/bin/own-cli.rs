@@ -408,6 +408,39 @@ async fn main() -> Result<()> {
             println!("{} owned by {}", prof.id, who);
         }
         "engine" => {
+            // `own engine check` / `own engine pin <version>` act on the engine
+            // itself; anything else switches the engine of a profile.
+            let sub = args.get(1).map(|s| s.as_str()).unwrap_or("");
+            if sub == "check" || sub == "pin" {
+                if sub == "check" {
+                    let used = own::engine_orbita::exe().ok();
+                    let current = used.as_ref().and_then(|e| own::engine_orbita::version_of(e));
+                    println!(
+                        "current: {}",
+                        current.map(|v| v.to_string()).unwrap_or_else(|| "none".into())
+                    );
+                    for b in own::engine_orbita::builds() {
+                        let mark = if used.as_ref().map(|e| e.starts_with(&b.path)).unwrap_or(false) { "*" } else { " " };
+                        println!("{mark} {} {} ({})", b.version, b.path.display(), b.origin);
+                    }
+                    match own::engine_orbita::update_available() {
+                        Some(b) => println!("update available: {} at {}", b.version, b.path.display()),
+                        None => println!("up to date"),
+                    }
+                } else {
+                    let want: u32 = args
+                        .get(2)
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or_else(|| usage());
+                    let build = own::engine_orbita::builds()
+                        .into_iter()
+                        .find(|b| b.version == want)
+                        .ok_or_else(|| anyhow::anyhow!("no build {want}"))?;
+                    let dest = own::engine_orbita::pin(&build)?;
+                    println!("pinned {} -> {}", want, dest.display());
+                }
+                return Ok(());
+            }
             let p = load(&args)?;
             let kind = args.get(2).cloned().unwrap_or_else(|| usage());
             let mut prof = p.clone();
@@ -484,3 +517,4 @@ fn stop(p: &Profile) -> Result<()> {
     println!("stopped {}", p.id);
     Ok(())
 }
+
