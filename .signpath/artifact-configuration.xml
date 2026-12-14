@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- SignPath artifact configuration: every PE in the uploaded zip gets signed. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration">
+  <zip-file>
+    <pe-file path="own.exe" product-name="own" />
+    <pe-file path="own-app.exe" product-name="own" />
+    <pe-file path="own-mcp.exe" product-name="own" />
+    <pe-file path="own-setup.exe" product-name="own" />
+    <pe-file path="own-uninstall.exe" product-name="own" />
+  </zip-file>
+</artifact-configuration>

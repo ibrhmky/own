@@ -1,0 +1,69 @@
+name: sign
+
+# Requires a SignPath project approved for this repository.
+# Fill the three ids below, then run manually with a version tag.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: version to build and sign
+        required: true
+        default: "0.3.0"
+
+jobs:
+  sign:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SIGNPATH_ORG_ID: "REPLACE-org-id"
+      SIGNPATH_PROJECT_SLUG: "own"
+      SIGNPATH_POLICY_SLUG: "release-signing"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+
+      - name: build
+        run: cargo build --release
+
+      - name: stamp icon and version
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Tools\rcedit-x64.exe")) {
+            New-Item -ItemType Directory -Force "C:\Tools" | Out-Null
+            Invoke-WebRequest "https://github.com/electron/rcedit/releases/latest/download/rcedit-x64.exe" -OutFile "C:\Tools\rcedit-x64.exe" -UseBasicParsing
+          }
+          pwsh -NoProfile -File .\stamp.ps1 -Version ${{ inputs.version }}
+
+      - name: collect binaries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force unsigned | Out-Null
+          foreach ($exe in "own.exe","own-app.exe","own-mcp.exe","own-setup.exe","own-uninstall.exe") {
+            Copy-Item "target/release/$exe" unsigned/ -Force
+          }
+          Compress-Archive -Path unsigned/* -DestinationPath unsigned.zip
+
+      - uses: actions/upload-artifact@v4
+        id: upload
+        with:
+          name: unsigned-binaries
+          path: unsigned.zip
+
+      - name: submit for signing
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORG_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-binaries
+          path: signed/

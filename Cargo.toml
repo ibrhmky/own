@@ -1,0 +1,53 @@
+[package]
+name = "own"
+version = "0.1.0"
+edition = "2021"
+description = "Isolated anti-detect browser profiles (GoLogin-style) in Rust"
+
+[lib]
+name = "own"
+path = "src/lib.rs"
+
+[[bin]]
+name = "own"
+path = "src/bin/own-cli.rs"
+
+[[bin]]
+name = "own-app"
+path = "src/bin/own-app.rs"
+
+[[bin]]
+name = "own-mcp"
+path = "src/bin/own-mcp.rs"
+
+[[bin]]
+name = "own-setup"
+path = "src/bin/own-setup.rs"
+
+[[bin]]
+name = "own-uninstall"
+path = "src/bin/own-uninstall.rs"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+crypto_box = "0.9"
+hex = "0.4"
+eframe = { version = "0.29", default-features = false, features = ["wgpu", "default_fonts"] }
+futures-util = "0.3"
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "socks"] }
+serde = { version = "1", features = ["derive"] }
+png = "0.17"
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"] }
+tokio-tungstenite = "0.24"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+
+
+
+
+
+

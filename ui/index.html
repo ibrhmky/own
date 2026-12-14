@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>own — profiles</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root { --bg:#0b0d10; --panel:#12161b; --panel2:#171c22; --line:#232a33; --txt:#e6edf3; --dim:#8b97a5; --acc:#2f9e6b; --acc2:#3a4b5c; --warn:#c9803a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,Segoe UI,Arial; background:var(--bg); color:var(--txt); height:100vh; display:flex; }
+  aside { width:340px; border-right:1px solid var(--line); display:flex; flex-direction:column; background:var(--panel); }
+  header { padding:14px 16px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; }
+  header strong { font-size:15px; letter-spacing:.2px; }
+  header span { color:var(--dim); font-size:12px; margin-left:auto; }
+  #list { overflow:auto; flex:1; }
+  .row { padding:11px 14px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:center; cursor:pointer; }
+  .row:hover, .row.sel { background:var(--panel2); }
+  .row .meta { min-width:0; flex:1; }
+  .row .meta b { display:block; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row .meta small { color:var(--dim); }
+  .dot { width:8px; height:8px; border-radius:50%; background:#3c4653; flex:none; }
+  .dot.on { background:var(--acc); box-shadow:0 0 6px var(--acc); }
+  main { flex:1; display:flex; flex-direction:column; overflow:auto; }
+  .pad { padding:18px 22px; }
+  h2 { margin:0 0 4px; font-size:16px; font-weight:600; }
+  .sub { color:var(--dim); font-size:12px; margin-bottom:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+  label { display:block; font-size:12px; color:var(--dim); margin:8px 0 4px; }
+  input, select { width:100%; padding:9px 10px; background:#0e1216; border:1px solid var(--line); border-radius:7px; color:var(--txt); font:inherit; }
+  input:focus, select:focus { outline:none; border-color:var(--acc2); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  button { font:inherit; padding:9px 14px; border-radius:7px; border:1px solid var(--line); background:var(--panel2); color:var(--txt); cursor:pointer; }
+  button:hover { border-color:var(--acc2); }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#04140c; font-weight:600; }
+  button.danger { color:#e88; }
+  .actions { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+  .pill { font-size:11px; padding:2px 8px; border-radius:99px; border:1px solid var(--line); color:var(--dim); }
+  .pill.on { color:var(--acc); border-color:var(--acc); }
+  dl { display:grid; grid-template-columns:190px 1fr; gap:6px 14px; margin:0; font-size:13px; }
+  dt { color:var(--dim); }
+  dd { margin:0; overflow-wrap:anywhere; }
+  code { background:#0e1216; border:1px solid var(--line); border-radius:5px; padding:1px 5px; font-size:12px; }
+  #empty { margin:auto; text-align:center; color:var(--dim); }
+  #fpOut { white-space:pre-wrap; font:12px/1.5 ui-monospace,Consolas,monospace; display:none; }
+</style>
+</head>
+<body>
+<aside>
+  <header><strong>own</strong><span id="count"></span></header>
+  <div id="list"></div>
+</aside>
+<main>
+  <div class="pad">
+    <h2 id="title">New profile</h2>
+    <div class="sub">Each profile is an isolated browser with its own machine identity.</div>
+
+    <div class="card">
+      <label>Name</label>
+      <input id="name" placeholder="shop-de">
+      <div class="grid2">
+        <div><label>Locale / geo</label><select id="locale">
+          <option value="">random</option><option>de-DE</option><option>en-US</option><option>en-GB</option>
+          <option>tr-TR</option><option>fr-FR</option><option>nl-NL</option><option>es-ES</option><option>pl-PL</option>
+        </select></div>
+        <div><label>Start URL</label><input id="url" value="https://browserleaks.com/canvas"></div>
+      </div>
+      <label>Proxy (http://user:pass@host:port — optional)</label>
+      <input id="proxy" placeholder="http://user:pass@1.2.3.4:8080">
+      <div class="actions"><button class="primary" id="create">Create profile</button></div>
+    </div>
+
+    <div class="card" id="detail" hidden>
+      <h2 id="pname"></h2>
+      <div class="sub" id="pid"></div>
+      <dl id="facts"></dl>
+      <div class="actions">
+        <button class="primary" id="run">Run</button>
+        <button id="stop">Stop</button>
+        <button id="fp">Show live fingerprint</button>
+        <button class="danger" id="del">Delete</button>
+      </div>
+      <pre id="fpOut"></pre>
+    </div>
+
+    <div id="empty">No profile selected</div>
+  </div>
+</main>
+<script>
+let state = { profiles: [] }, selected = null;
+
+const el = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+
+async function refresh() {
+  const r = await fetch('/api/state');
+  state = await r.json();
+  el('count').textContent = state.profiles.length + ' profiles';
+  const list = el('list');
+  list.innerHTML = '';
+  for (const p of state.profiles) {
+    const row = document.createElement('div');
+    row.className = 'row' + (selected === p.id ? ' sel' : '');
+    row.innerHTML = `<i class="dot ${p.running ? 'on' : ''}"></i>
+      <div class="meta"><b>${esc(p.name)}</b><small>${esc(p.locale)} · ${esc(p.screen)}</small></div>
+      <span class="pill ${p.running ? 'on' : ''}">${p.running ? 'running' : 'idle'}</span>`;
+    row.onclick = () => select(p.id);
+    list.append(row);
+  }
+  if (selected && !state.profiles.some(p => p.id === selected)) selected = null;
+  render();
+}
+
+function select(id) { selected = id; el('fpOut').style.display = 'none'; refresh(); }
+
+function render() {
+  const p = state.profiles.find(x => x.id === selected);
+  el('detail').hidden = !p;
+  el('empty').style.display = p ? 'none' : '';
+  if (!p) { el('title').textContent = 'New profile'; return; }
+  el('title').textContent = 'Profile';
+  el('pname').textContent = p.name;
+  el('pid').textContent = p.id;
+  el('facts').innerHTML = `
+    <dt>Locale / timezone</dt><dd>${esc(p.locale)} · ${esc(p.timezone)}</dd>
+    <dt>Screen</dt><dd>${esc(p.screen)}</dd>
+    <dt>GPU</dt><dd>${esc(p.gpu)}</dd>
+    <dt>Proxy</dt><dd>${p.proxy ? esc(p.proxy) : '<span class="pill">none (host IP)</span>'}</dd>
+    <dt>Start URL</dt><dd><code>${esc(p.url)}</code></dd>
+    <dt>State</dt><dd><span class="pill ${p.running ? 'on' : ''}">${p.running ? 'running' : 'idle'}</span></dd>`;
+}
+
+async function act(action) {
+  if (!selected) return;
+  if (action === 'delete') {
+    await fetch(`/api/profiles/${selected}/delete`, { method: 'POST' });
+    selected = null; return refresh();
+  }
+  const btns = ['run','stop','fp','del'].map(el);
+  btns.forEach(b => b.disabled = true);
+  try {
+    if (action === 'fp') {
+      const r = await fetch(`/api/profiles/${selected}/fp`, { method: 'POST' });
+      const j = await r.json();
+      const out = el('fpOut');
+      out.style.display = 'block';
+      out.textContent = j.error ? 'error: ' + j.error : Object.entries(j).map(([k, v]) => k.padEnd(20) + String(v)).join('\n');
+    } else {
+      const r = await fetch(`/api/profiles/${selected}/${action}`, { method: 'POST' });
+      const j = await r.json().catch(() => ({}));
+      if (j.error) alert(j.error);
+    }
+  } finally {
+    btns.forEach(b => b.disabled = false);
+    refresh();
+  }
+}
+
+el('create').onclick = async () => {
+  const body = { name: el('name').value.trim(), locale: el('locale').value || null, proxy: el('proxy').value.trim(), url: el('url').value.trim() };
+  if (!body.name) return el('name').focus();
+  const r = await fetch('/api/profiles', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (j.error) return alert(j.error);
+  selected = j.id; el('name').value = '';
+  refresh();
+};
+el('run').onclick = () => act('run');
+el('stop').onclick = () => act('stop');
+el('fp').onclick = () => act('fp');
+el('del').onclick = () => act('delete');
+
+refresh();
+setInterval(refresh, 4000);
+</script>
+</body>
+</html>

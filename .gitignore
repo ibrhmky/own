@@ -1,0 +1,12 @@
+# build output
+target/
+dist/
+# bundled engine (fetched/copied, not source)
+engine/
+# scratch
+*.png
+!assets/*.png
+!docs/*.png
+!assets/*.png
+*.log
+

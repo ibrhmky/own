@@ -1,0 +1,24 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cache
+        uses: swatinem/rust-cache@v2
+      - name: test
+        run: cargo test --release
+      - name: build
+        run: cargo build --release
+      - name: binaries present
+        run: |
+          foreach ($exe in "own.exe","own-app.exe","own-mcp.exe","own-setup.exe","own-uninstall.exe") {
+            if (-not (Test-Path "target/release/$exe")) { throw "missing $exe" }
+          }
+        shell: pwsh
