@@ -82,7 +82,7 @@ pub fn load(name: &str) -> Result<Template> {
 }
 
 /// Small, seeded changes: the fields that should differ between instances.
-fn drift(fp: &mut Fingerprint, seed: u64) {
+fn drift(fp: &mut Fingerprint, seed: u64, idx: usize) {
     let mut s = seed | 1;
     let mut next = |n: usize| -> usize {
         s ^= s << 13;
@@ -90,8 +90,8 @@ fn drift(fp: &mut Fingerprint, seed: u64) {
         s ^= s << 17;
         (s % n as u64) as usize
     };
-    fp.canvas_seed = fp.canvas_seed.wrapping_add(next(90) as u64 + 1);
-    fp.audio_seed = fp.audio_seed.wrapping_add(next(90) as u64 + 1);
+    fp.canvas_seed = fp.canvas_seed.wrapping_add((idx as u64 + 1) * 104_729 + next(90) as u64);
+    fp.audio_seed = fp.audio_seed.wrapping_add((idx as u64 + 1) * 7_901 + next(90) as u64);
     let screen = SCREENS[next(SCREENS.len())];
     fp.screen_w = screen.0;
     fp.screen_h = screen.1;
@@ -115,7 +115,7 @@ pub fn instantiate(t: &Template, prefix: &str, count: usize, locale: Option<&str
         let mut p = profile::new_profile(&name, "", None, "https://browserleaks.com/canvas")?;
         let mut fp = t.fingerprint.clone();
         let seed = fp.canvas_seed ^ (i as u64).wrapping_mul(0x9E3779B97F4A7C15);
-        drift(&mut fp, seed | ((i as u64 + 1) << 32));
+        drift(&mut fp, seed | ((i as u64 + 1) << 32), i);
         if let Some(l) = locale {
             fp.locale = l.to_string();
         }
