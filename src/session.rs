@@ -18,6 +18,8 @@ pub struct Session {
     /// client own the page.
     cdp: Option<Cdp>,
     userdata: std::path::PathBuf,
+    id: String,
+    reaped: bool,
 }
 
 impl Session {
@@ -46,6 +48,11 @@ impl Session {
             if r.status().is_success() {
                 return true;
             }
+        }
+        if !self.reaped && self.age() > std::time::Duration::from_secs(5) {
+            self.reaped = true;
+            let exit = self.child.as_mut().and_then(|c| c.try_wait().ok().flatten()).and_then(|s| s.code());
+            crate::crash::record(&self.id, exit, self.port);
         }
         false
     }
@@ -349,6 +356,8 @@ pub async fn start(p: &Profile) -> Result<Session> {
         _proxy: local_proxy,
         cdp,
         userdata: dir_for(&p.id).join("userdata"),
+        id: p.id.clone(),
+        reaped: false,
         started: std::time::Instant::now(),
     })
 }
@@ -436,6 +445,7 @@ async fn attach(port: u16) -> Result<Cdp> {
         .to_string();
     Cdp::attach_page(&ws, Default::default()).await
 }
+
 
 
 

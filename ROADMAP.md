@@ -74,7 +74,7 @@ radius of GoLogin changing it.
 - Prove: file is unreadable as text, round-trip test, migration test.
 - Effort: 4h.
 
-### 1.4 Crash capture
+### 1.4 Crash capture  (done: report, crashed state, activity)
 - Detect renderer/browser exit codes, keep the crashpad dump path, surface
   "crashed" state with the diagnostics action.
 - Prove: forced `chrome://crash` marks the profile and links a dump.

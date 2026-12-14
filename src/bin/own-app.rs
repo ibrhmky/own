@@ -370,7 +370,10 @@ impl App {
                         r.remove(&id);
                     }
                     if let Some(p) = self.profiles.iter_mut().find(|p| p.id == id) {
-                        p.status = "ready".into();
+                        // keep the crash mark; only a live run clears it
+                        if p.status != "crashed" {
+                            p.status = "ready".into();
+                        }
                     }
                     self.status = "stopped".into();
                 }
@@ -863,7 +866,13 @@ impl eframe::App for App {
             ui.horizontal(|ui| {
                 ui.heading(RichText::new(&p.name).color(Color32::WHITE));
                 let shown = if p.status.is_empty() { "ready" } else { p.status.as_str() };
-                let (label, color) = if running { ("running", ACCENT) } else { (shown, DIM) };
+                let (label, color) = if running {
+                    ("running", ACCENT)
+                } else if shown == "crashed" {
+                    ("crashed", Color32::from_rgb(240, 130, 130))
+                } else {
+                    (shown, DIM)
+                };
                 ui.label(RichText::new(label).color(color));
             });
             ui.label(RichText::new(&id).color(DIM).size(11.0));
@@ -1955,6 +1964,7 @@ fn main() -> eframe::Result<()> {
     let _ = tx.send(Cmd::Shutdown);
     Ok(())
 }
+
 
 
 

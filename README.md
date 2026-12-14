@@ -32,6 +32,10 @@ add the `own.local` hosts line when writable, and create a Start Menu entry.
 redacted zip: versions, engine verdict, activity tail, crash-dump list, browser
 log, fingerprint. No cookies, tokens or proxy passwords.
 
+### Crash capture
+
+An unexpected exit writes `crash-<ts>.json` (exit code, port, crashpad entries, log tail), marks the profile `crashed` in red and logs the event. The crash mark survives a stop and clears on the next run; Diagnose points at the same data.
+
 ### Vault
 
 The per-profile secret note (`own vault <id>`) is encrypted with Windows DPAPI — unreadable in a backup, a sync folder or a copy of the store. Existing `vault.txt` files migrate to `vault.bin` on first read.
