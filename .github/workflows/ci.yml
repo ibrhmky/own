@@ -17,10 +17,11 @@ jobs:
       - name: seed a profile for store tests
         run: ./target/release/own.exe new ci-seed
       - name: test
-        run: cargo test --release
+        run: cargo test --release -- --test-threads=1
       - name: binaries present
         run: |
           foreach ($exe in "own.exe","own-app.exe","own-mcp.exe","own-setup.exe","own-uninstall.exe") {
             if (-not (Test-Path "target/release/$exe")) { throw "missing $exe" }
           }
         shell: pwsh
+

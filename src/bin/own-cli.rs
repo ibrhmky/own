@@ -467,6 +467,29 @@ async fn main() -> Result<()> {
             profile::save(&prof)?;
             println!("{} engine={} target={}", prof.id, prof.engine, prof.engine_profile);
         }
+        "syncdir" => {
+            let sub = args.get(1).cloned().unwrap_or_else(|| "now".into());
+            let mut s = own::settings::load();
+            match sub.as_str() {
+                "set" => {
+                    s.sync_dir = args.get(2).cloned().unwrap_or_default();
+                    if let Some(m) = args.get(3).and_then(|v| v.parse::<u64>().ok()) {
+                        s.sync_minutes = m.max(1);
+                    }
+                    own::settings::save(&s)?;
+                    println!("sync dir {} every {} min", s.sync_dir, s.sync_minutes);
+                }
+                "off" => {
+                    s.sync_dir = String::new();
+                    own::settings::save(&s)?;
+                    println!("sync off");
+                }
+                _ => {
+                    let (sent, got) = own::sync_dir::run_once()?;
+                    println!("pushed {sent}, pulled {got}");
+                }
+            }
+        }
         "vault" => {
             let id = args.get(1).cloned().unwrap_or_else(|| usage());
             let p = own::profile::load(&id)?;
@@ -621,6 +644,7 @@ fn stop(p: &Profile) -> Result<()> {
     println!("stopped {}", p.id);
     Ok(())
 }
+
 
 
 

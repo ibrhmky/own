@@ -15,6 +15,15 @@ pub struct Settings {
     pub update_url: String,
     pub current_user: String,
     pub auto_update: bool,
+    /// folder to mirror profiles into (share, Syncthing, Drive mount)
+    #[serde(default)]
+    pub sync_dir: String,
+    #[serde(default = "d_sync_minutes")]
+    pub sync_minutes: u64,
+}
+
+fn d_sync_minutes() -> u64 {
+    15
 }
 
 impl Default for Settings {
@@ -27,6 +36,8 @@ impl Default for Settings {
             update_url: String::new(),
             current_user: "local".into(),
             auto_update: false,
+            sync_dir: String::new(),
+            sync_minutes: 15,
         }
     }
 }
@@ -79,3 +90,5 @@ pub fn pin_ok(pin: &str) -> bool {
     let s = load();
     s.pin_hash.is_empty() || s.pin_hash == hash_str(pin)
 }
+
+

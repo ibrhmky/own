@@ -105,3 +105,50 @@ fn template_drift_varies_the_seeded_fields() {
 }
 
 
+
+#[test]
+fn sync_pushes_takes_and_tombstones() {
+    let src = temp_dir("sync-store");
+    let remote = temp_dir("sync-remote");
+    std::env::set_var("OWN_SYNC_DIR", &remote);
+    std::env::set_var("OWN_HOME", &src);
+    let made = own::profile::new_profile("one", "", None, "").unwrap();
+    let id = made.id.clone();
+    let pdir = src.join("profiles").join(&id);
+
+    eprintln!("root={:?} listed={:?}", own::profile::root(), own::profile::list().map(|l| l.len()));
+    let sent = own::sync_dir::push().unwrap();
+    assert_eq!(sent, 1);
+    assert!(remote.join("profiles").join(format!("{id}.json")).is_file());
+
+    // remote edit wins on pull
+    let mut remote_edit = made.clone();
+    remote_edit.name = "two".into();
+    // timestamps have second granularity: pass a second, then write
+    std::thread::sleep(std::time::Duration::from_millis(1600));
+    fs::write(remote.join("profiles").join(format!("{id}.json")), serde_json::to_vec(&remote_edit).unwrap()).unwrap();
+    let took = own::sync_dir::pull().unwrap();
+    assert_eq!(took, 1);
+    let text = fs::read_to_string(pdir.join("profile.json")).unwrap();
+    assert!(text.contains("two"));
+
+    // local delete publishes a tombstone and is not resurrected
+    fs::remove_dir_all(&pdir).unwrap();
+    own::sync_dir::push().unwrap();
+    assert!(remote.join("tombstones").join(id).is_file());
+    own::sync_dir::pull().unwrap();
+    assert!(!pdir.exists());
+
+    std::env::remove_var("OWN_SYNC_DIR");
+    std::env::remove_var("OWN_HOME");
+    let _ = fs::remove_dir_all(&src);
+    let _ = fs::remove_dir_all(&remote);
+}
+
+
+
+
+
+
+
+

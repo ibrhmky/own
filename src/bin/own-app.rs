@@ -1915,6 +1915,7 @@ fn app_icon() -> egui::IconData {
 
 fn main() -> eframe::Result<()> {
     own::proxy_rotate::spawn_health();
+    own::sync_dir::spawn();
     let (cmd_tx, cmd_rx) = tokio::sync::mpsc::unbounded_channel();
     let (evt_tx, evt_rx) = mpsc::channel();
     let running: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
@@ -1964,6 +1965,7 @@ fn main() -> eframe::Result<()> {
     let _ = tx.send(Cmd::Shutdown);
     Ok(())
 }
+
 
 
 

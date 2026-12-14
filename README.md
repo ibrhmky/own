@@ -32,6 +32,10 @@ add the `own.local` hosts line when writable, and create a Start Menu entry.
 redacted zip: versions, engine verdict, activity tail, crash-dump list, browser
 log, fingerprint. No cookies, tokens or proxy passwords.
 
+### Cloud-lite sync
+
+`own syncdir set <folder> [minutes]` mirrors profile configs (and vaults) into a folder you already sync; `own syncdir now` runs a pass; the app and server do it on the interval. Newest file wins per profile, and profiles deleted locally leave a tombstone so a pull cannot resurrect them.
+
 ### Crash capture
 
 An unexpected exit writes `crash-<ts>.json` (exit code, port, crashpad entries, log tail), marks the profile `crashed` in red and logs the event. The crash mark survives a stop and clears on the next run; Diagnose points at the same data.

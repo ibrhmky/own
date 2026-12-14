@@ -2,6 +2,7 @@ pub mod cdp;
 pub mod crash;
 pub mod diag;
 pub mod sync;
+pub mod sync_dir;
 pub mod template;
 pub mod robot;
 pub mod bulk;
@@ -30,6 +31,7 @@ pub mod vault;
 pub mod sys;
 
 pub use profile::{Fingerprint, Profile};
+
 
 
 

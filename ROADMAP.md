@@ -82,7 +82,7 @@ radius of GoLogin changing it.
 
 ## Phase 2 — parity conveniences (month)
 
-### 2.1 Cloud-lite sync
+### 2.1 Cloud-lite sync  (done: syncdir set/now, tombstones, periodic)
 - Scheduled push/pull to a user-chosen folder (network share, Syncthing, Drive
   mount) with conflict rules: newest wins per profile, deletions tombstoned.
 - Prove: two stores, one share, edits on both converge; tombstone test.
