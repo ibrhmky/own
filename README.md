@@ -8,6 +8,11 @@ no Electron, no webview, no GoLogin account.
 own/target/release/own-app.exe
 ```
 
+## Roadmap
+
+ROADMAP.md` lists the next work by value: engine resiliency first, then proxy
+rotation, templates, vault, sync, and the structural engine and cloud gaps.
+
 ## Install
 
 Downloads: <https://github.com/ibrhmky/own/releases/latest>. Two shapes, both unsigned (see below):
