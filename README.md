@@ -32,9 +32,15 @@ add the `own.local` hosts line when writable, and create a Start Menu entry.
 redacted zip: versions, engine verdict, activity tail, crash-dump list, browser
 log, fingerprint. No cookies, tokens or proxy passwords.
 
-### UI pass
+### UI pass (2026 Fluent-style)
 
-Against GoLogin's layout: brand mark, pill navigation with an accent active state, tinted status
+Neutral layering instead of blue-black: base #141518, panel #1a1b1f, cards #202126 with a
+#373a42 hairline, Segoe UI, one emerald accent used sparingly (primary Run, active
+nav pill), tinted danger fills for Stop/Delete, inputs as recessed fields, the editor
+content inside a bordered card, fingerprint chips as outlined pills, profile cards with an
+accent border when selected.
+
+Earlier pass, against GoLogin's layout: brand mark, pill navigation with an accent active state, tinted status
 pills (running / crashed / ready), a fingerprint chip row under the profile id, an
 accent primary Run, red Stop, red-tinted Delete, and rounded profile cards with a status
 dot.

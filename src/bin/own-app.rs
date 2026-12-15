@@ -10,10 +10,18 @@ use eframe::egui::{self, Color32, RichText};
 use own::profile::{self, Fingerprint, Profile};
 use own::session::{self, Session};
 
-const ACCENT: Color32 = Color32::from_rgb(70, 190, 130);
-const DIM: Color32 = Color32::from_rgb(140, 150, 162);
-const BG: Color32 = Color32::from_rgb(14, 17, 21);
-const PANEL: Color32 = Color32::from_rgb(22, 26, 32);
+// Fluent-style neutral layering: darker surfaces are further back, lighter
+// surfaces come forward. One accent, used sparingly, with tinted danger fills.
+const ACCENT: Color32 = Color32::from_rgb(61, 220, 151);
+const ACCENT_INK: Color32 = Color32::from_rgb(6, 20, 14);
+const DIM: Color32 = Color32::from_rgb(158, 165, 176);
+const MUTED: Color32 = Color32::from_rgb(118, 126, 138);
+const BG: Color32 = Color32::from_rgb(20, 21, 24);
+const PANEL: Color32 = Color32::from_rgb(26, 27, 31);
+const CARD: Color32 = Color32::from_rgb(32, 33, 38);
+const CARD_HI: Color32 = Color32::from_rgb(40, 42, 48);
+const STROKE: Color32 = Color32::from_rgb(55, 58, 66);
+const DANGER: Color32 = Color32::from_rgb(240, 113, 113);
 
 enum Cmd {
     Start(Profile),
@@ -172,13 +180,39 @@ impl App {
         cc.egui_ctx.set_fonts(fonts);
         let mut style = (*cc.egui_ctx.style()).clone();
         style.visuals = egui::Visuals::dark();
-        style.visuals.panel_fill = BG;
-        style.visuals.window_fill = PANEL;
-        style.visuals.widgets.noninteractive.bg_fill = PANEL;
-        style.visuals.widgets.inactive.bg_fill = Color32::from_rgb(32, 38, 46);
-        style.visuals.widgets.hovered.bg_fill = Color32::from_rgb(42, 50, 60);
-        style.visuals.selection.bg_fill = Color32::from_rgb(38, 92, 66);
-        style.spacing.item_spacing = egui::vec2(8.0, 8.0);
+        let v = &mut style.visuals;
+        v.panel_fill = BG;
+        v.window_fill = PANEL;
+        v.extreme_bg_color = Color32::from_rgb(23, 24, 28);
+        v.faint_bg_color = CARD;
+        v.window_stroke = egui::Stroke::new(1.0, STROKE);
+        v.widgets.noninteractive.bg_fill = PANEL;
+        v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, STROKE);
+        v.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, DIM);
+        v.widgets.inactive.bg_fill = CARD;
+        v.widgets.inactive.weak_bg_fill = CARD;
+        v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, STROKE);
+        v.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(226, 230, 236));
+        v.widgets.inactive.rounding = egui::Rounding::same(4.0);
+        v.widgets.hovered.bg_fill = CARD_HI;
+        v.widgets.hovered.weak_bg_fill = CARD_HI;
+        v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(80, 85, 96));
+        v.widgets.hovered.rounding = egui::Rounding::same(4.0);
+        v.widgets.active.bg_fill = Color32::from_rgb(48, 50, 58);
+        v.widgets.active.weak_bg_fill = Color32::from_rgb(48, 50, 58);
+        v.widgets.active.rounding = egui::Rounding::same(4.0);
+        v.selection.bg_fill = Color32::from_rgb(28, 68, 51);
+        v.selection.stroke = egui::Stroke::new(1.0, ACCENT);
+        v.hyperlink_color = ACCENT;
+        v.warn_fg_color = Color32::from_rgb(245, 190, 90);
+        v.error_fg_color = DANGER;
+        style.spacing.item_spacing = egui::vec2(10.0, 9.0);
+        style.spacing.button_padding = egui::vec2(11.0, 5.0);
+        style.text_styles.insert(egui::TextStyle::Heading, egui::FontId::proportional(18.0));
+        style.text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(13.5));
+        style.text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(13.0));
+        style.text_styles.insert(egui::TextStyle::Small, egui::FontId::proportional(11.5));
+        style.text_styles.insert(egui::TextStyle::Monospace, egui::FontId::monospace(12.5));
         cc.egui_ctx.set_style(style);
 
         let profiles = profile::list().unwrap_or_default();
@@ -488,7 +522,7 @@ impl eframe::App for App {
                     let pill = egui::Button::new(
                         RichText::new(t(&self.lang, key))
                             .size(13.0)
-                            .color(if active { Color32::from_rgb(8, 14, 11) } else { Color32::from_rgb(170, 180, 192) }),
+                            .color(if active { ACCENT_INK } else { DIM }),
                     )
                     .fill(if active { ACCENT } else { Color32::TRANSPARENT })
                     .rounding(14.0)
@@ -532,7 +566,7 @@ impl eframe::App for App {
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(t(&self.lang, "new_profile")).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(t(&self.lang, "new_profile")).strong()).fill(Color32::from_rgb(38, 60, 50)).rounding(6.0)).clicked() {
                         let n = format!("profile-{}", self.profiles.len() + 1);
                         if let Ok(p) = profile::new_profile(&n, "", None, "https://browserleaks.com/canvas") {
                             self.reload();
@@ -575,8 +609,8 @@ impl eframe::App for App {
                     .collect();
                 for (id, name, folder, tags, running, engine, status) in rows {
                     let selected = self.selected.as_deref() == Some(id.as_str());
-                    let fill = if selected { Color32::from_rgb(26, 38, 33) } else { Color32::TRANSPARENT };
-                    egui::Frame::none().fill(fill).rounding(8.0).inner_margin(egui::Margin::symmetric(8.0, 7.0)).show(ui, |ui| {
+                    let fill = if selected { Color32::from_rgb(26, 44, 36) } else { Color32::TRANSPARENT };
+                    egui::Frame::none().fill(fill).stroke(egui::Stroke::new(if selected { 1.0 } else { 0.0 }, Color32::from_rgb(44, 96, 72))).rounding(8.0).inner_margin(egui::Margin::symmetric(8.0, 7.0)).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             let mut sel = self.bulk_sel.contains(&id);
                             if ui.checkbox(&mut sel, "").changed() {
@@ -868,7 +902,7 @@ impl eframe::App for App {
                     .fill(match label {
                         "running" => Color32::from_rgb(22, 58, 42),
                         "crashed" => Color32::from_rgb(66, 26, 26),
-                        _ => Color32::from_rgb(30, 36, 44),
+                        _ => CARD,
                     })
                     .rounding(10.0)
                     .inner_margin(egui::Margin::symmetric(9.0, 3.0))
@@ -890,11 +924,12 @@ impl eframe::App for App {
                 ];
                 for c in chips {
                     egui::Frame::none()
-                        .fill(Color32::from_rgb(24, 30, 36))
+                        .fill(CARD)
+                        .stroke(egui::Stroke::new(1.0, STROKE))
                         .rounding(9.0)
-                        .inner_margin(egui::Margin::symmetric(8.0, 2.0))
+                        .inner_margin(egui::Margin::symmetric(8.0, 2.5))
                         .show(ui, |ui| {
-                            ui.label(RichText::new(c).color(Color32::from_rgb(150, 165, 180)).size(10.5));
+                            ui.label(RichText::new(c).color(DIM).size(10.5));
                         });
                 }
             });
@@ -934,7 +969,8 @@ impl eframe::App for App {
                             .color(if active { ACCENT } else { DIM })
                             .strong(),
                     )
-                    .fill(if active { Color32::from_rgb(26, 38, 33) } else { Color32::TRANSPARENT })
+                    .fill(if active { Color32::from_rgb(28, 54, 42) } else { Color32::TRANSPARENT })
+                    .stroke(egui::Stroke::NONE)
                     .rounding(6.0);
                     if ui.add(tb).clicked() {
                         self.tab = t;
@@ -946,14 +982,14 @@ impl eframe::App for App {
             ui.separator();
             ui.horizontal(|ui| {
                 if running {
-                    if ui.add(egui::Button::new(RichText::new(t(&self.lang, "stop")).color(Color32::WHITE)).fill(Color32::from_rgb(150, 62, 62)).rounding(6.0)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(t(&self.lang, "stop")).color(Color32::from_rgb(255, 214, 214))).fill(Color32::from_rgb(74, 34, 34)).rounding(6.0)).clicked() {
                         let _ = self.tx.send(Cmd::Stop(id.clone()));
                     }
                     if ui.button(t(&self.lang, "fingerprint")).clicked() {
                         let _ = self.tx.send(Cmd::Probe(id.clone()));
                     }
                 } else {
-                    if ui.add(egui::Button::new(RichText::new(t(&self.lang, "run")).strong().color(Color32::from_rgb(8, 14, 11))).fill(ACCENT).rounding(6.0)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(t(&self.lang, "run")).strong().color(ACCENT_INK)).fill(ACCENT).rounding(6.0)).clicked() {
                         self.save(ctx);
                         if let Some(p) = self.profiles.iter().find(|p| p.id == id).cloned() {
                             self.start_profile(p);
@@ -1023,7 +1059,7 @@ impl eframe::App for App {
                     self.reload();
                     self.status = "repaired".into();
                 }
-                if ui.add(egui::Button::new(RichText::new(t(&self.lang, "delete")).color(Color32::from_rgb(235, 150, 150)))).clicked() {
+                if ui.add(egui::Button::new(RichText::new(t(&self.lang, "delete")).color(DANGER))).clicked() {
                     let _ = self.tx.send(Cmd::Stop(id.clone()));
                     let _ = std::fs::remove_dir_all(profile::dir_for(&id));
                     self.reload();
@@ -1033,7 +1069,13 @@ impl eframe::App for App {
             });
 
             let mut save_now = false;
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match self.tab {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                egui::Frame::none()
+                    .fill(CARD)
+                    .stroke(egui::Stroke::new(1.0, STROKE))
+                    .rounding(10.0)
+                    .inner_margin(egui::Margin::same(16.0))
+                    .show(ui, |ui| match self.tab {
                 Tab::General => {
                     egui::Grid::new("g").num_columns(2).spacing([18.0, 10.0]).show(ui, |ui| {
                         ui.label("Name");
@@ -1082,7 +1124,8 @@ impl eframe::App for App {
                             ui.label("");
                             match own::engine_orbita::exe() {
                                 Ok(e) if cur == "orbita" => {
-                                    ui.label(RichText::new(format!("binary: {}", e.display())).color(DIM).size(11.0));
+                                    let folder = e.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                                    ui.label(RichText::new(format!("engine: {folder}")).color(MUTED).size(11.0));
                                     if let Some(v) = self.engine_update {
                                         ui.label(
                                             RichText::new(format!("newer build {v} found - pin it with: own engine pin {v}"))
@@ -1637,6 +1680,7 @@ impl eframe::App for App {
                     ui.add_space(6.0);
                     ui.label(RichText::new("CLI: own run <name>, own fp <name>, own cookies <name> export|import|clear").monospace());
                 }
+                    });
             });
 
             if save_now {
