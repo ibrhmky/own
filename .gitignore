@@ -6,7 +6,10 @@ engine/
 # scratch
 *.png
 !assets/*.png
+!ref/**/*.png
 !docs/*.png
 !assets/*.png
+!ref/**/*.png
 *.log
+
 
