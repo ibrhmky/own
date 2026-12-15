@@ -581,7 +581,9 @@ fn ensure_acl(exe: &std::path::Path) -> Result<()> {
         return Ok(());
     }
     for sid in ["*S-1-15-2-1:(OI)(CI)(RX)", "*S-1-5-32-545:(OI)(CI)(RX)"] {
-        let _ = std::process::Command::new("icacls")
+        let mut c = std::process::Command::new("icacls");
+        crate::sys::hidden(&mut c);
+        let _ = c
             .arg(root)
             .arg("/grant")
             .arg(sid)

@@ -1,3 +1,4 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Native desktop UI (egui). No webview.
 
 use std::collections::{HashMap, HashSet};

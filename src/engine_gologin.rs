@@ -19,8 +19,9 @@ fn cloud() -> reqwest::Client {
 
 fn local_port() -> Option<u16> {
     let probe = |p: u16| {
-        std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Command", &format!("try {{ (Invoke-WebRequest 'http://127.0.0.1:{p}/service/check-server' -UseBasicParsing -TimeoutSec 1).StatusCode }} catch {{ 0 }}")])
+        let mut c = std::process::Command::new("powershell");
+        crate::sys::hidden(&mut c);
+        c.args(["-NoProfile", "-Command", &format!("try {{ (Invoke-WebRequest 'http://127.0.0.1:{p}/service/check-server' -UseBasicParsing -TimeoutSec 1).StatusCode }} catch {{ 0 }}")])
             .output()
             .ok()
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())

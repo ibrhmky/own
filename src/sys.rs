@@ -1,10 +1,23 @@
 use std::process::Command;
 
+/// Keep console helper processes (powershell, taskkill, icacls, cmd) from
+/// flashing a console window when called from the GUI build.
+pub fn hidden(cmd: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
 /// Kill a process tree by pid, cross-platform.
 pub fn kill_pid(pid: &str) {
     #[cfg(windows)]
     {
-        let _ = Command::new("taskkill").args(["/PID", pid, "/T", "/F"]).output();
+        let mut c = Command::new("taskkill");
+        let _ = hidden(&mut c).args(["/PID", pid, "/T", "/F"]).output();
     }
     #[cfg(not(windows))]
     {
@@ -21,7 +34,8 @@ pub fn kill_existing(user_data: &std::path::Path) {
             "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | \
              Where-Object {{ $_.CommandLine -like '*{needle}*' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}"
         );
-        let _ = Command::new("powershell")
+        let mut c = Command::new("powershell");
+        let _ = hidden(&mut c)
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .output();
     }
@@ -36,7 +50,8 @@ pub fn kill_existing(user_data: &std::path::Path) {
 pub fn open_url(url: &str) {
     #[cfg(windows)]
     {
-        let _ = Command::new("cmd").args(["/C", "start", "", url]).spawn();
+        let mut c = Command::new("cmd");
+        let _ = hidden(&mut c).args(["/C", "start", "", url]).spawn();
     }
     #[cfg(target_os = "macos")]
     {
@@ -59,7 +74,8 @@ pub fn debug_port_for(user_data: &std::path::Path) -> Option<u16> {
              Where-Object {{ $_.CommandLine -like '*{needle}*' -and $_.CommandLine -notmatch '--type=' }} | \
              Select-Object -ExpandProperty CommandLine"
         );
-        let out = Command::new("powershell")
+        let mut c = Command::new("powershell");
+        let out = hidden(&mut c)
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .output()
             .ok()?;
