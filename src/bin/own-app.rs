@@ -29,6 +29,9 @@ enum Cmd {
     Probe(String),
     Cookies(String, CookieOp),
     CheckProxy(own::proxy_pool::ProxyEntry),
+    FetchExt(String),
+    CheckUpdates(String),
+    RunRobot(own::robot::Job),
     Shutdown,
 }
 
@@ -46,6 +49,9 @@ enum Evt {
     Fp(String, String),
     Cookies(String, usize),
     PoolChecked(own::proxy_pool::ProxyEntry),
+    Update(String),
+    Extension(String),
+    Robot(String),
 }
 
 #[derive(PartialEq, Clone, Copy)]
@@ -401,7 +407,16 @@ impl App {
                         self.show_fp = true;
                     }
                 }
-                Evt::PoolChecked(e) => {
+                Evt::Update(text) => {
+                    self.update_result = text;
+                }
+                Evt::Extension(text) => {
+                    self.status = text;
+                }
+                Evt::Robot(text) => {
+                    self.status = text;
+                }
+            Evt::PoolChecked(e) => {
                     if let Some(slot) = self.pool.iter_mut().find(|x| x.url == e.url) {
                         *slot = e.clone();
                     }
@@ -577,6 +592,29 @@ impl eframe::App for App {
             });
         });
 
+        // Global status bar: every view (pool, catalog, sites, robot, settings)
+        // reports its result here, not only the profile editor.
+        egui::TopBottomPanel::bottom("statusbar").frame(egui::Frame::none().fill(PANEL).inner_margin(egui::Margin::symmetric(14.0, 6.0))).show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                let (text, color) = if let Some(d) = self.error_detail.clone() {
+                    let first: String = d.lines().next().unwrap_or("error").chars().take(120).collect();
+                    (format!("{}  ·  {}", self.status, first), DANGER)
+                } else if self.status.is_empty() {
+                    ("ready".to_string(), MUTED)
+                } else {
+                    (self.status.clone(), ACCENT)
+                };
+                ui.label(RichText::new(text).color(color).size(11.5));
+                if let Some(d) = self.error_detail.clone() {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.small_button("copy").clicked() {
+                            ctx.copy_text(d);
+                        }
+                    });
+                }
+            });
+        });
+
         egui::SidePanel::left("list").resizable(true).default_width(300.0).frame(egui::Frame::none().fill(PANEL).inner_margin(8.0)).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(format!("{} profiles", self.profiles.len())).color(DIM).size(12.0));
@@ -616,8 +654,14 @@ impl eframe::App for App {
                             if ui.checkbox(&mut sel, "").changed() {
                                 if sel { self.bulk_sel.insert(id.clone()); } else { self.bulk_sel.remove(&id); }
                             }
-                            let dot = if running { ACCENT } else { Color32::from_rgb(70, 80, 92) };
-                            ui.label(RichText::new("●").color(dot));
+                            let dot = if running {
+                                ACCENT
+                            } else if status == "crashed" {
+                                DANGER
+                            } else {
+                                Color32::from_rgb(70, 80, 92)
+                            };
+                            ui.label(RichText::new("●").color(dot).size(11.0));
                             ui.vertical(|ui| {
                                 if ui.selectable_label(selected, RichText::new(&name).strong()).clicked() {
                                     self.select(id.clone());
@@ -675,7 +719,7 @@ impl eframe::App for App {
                                 if ui.small_button("Check").clicked() {
                                     to_check = Some(e.clone());
                                 }
-                                if matches!(self.view, View::Profiles) && ui.small_button("Use").clicked() {}
+
                             });
                         });
                     }
@@ -706,6 +750,7 @@ impl eframe::App for App {
                             }
                             if !done && ui.small_button("Fetch").clicked() {
                                 self.status = format!("fetching {}", item.name);
+                                let _ = self.tx.send(Cmd::FetchExt(item.name.clone()));
                             }
                         });
                     });
@@ -761,7 +806,8 @@ impl eframe::App for App {
                     if ui.button("Run").clicked() {
                         let job = own::robot::Job { source: self.robot_src.clone(), targets: self.robot_targets.iter().cloned().collect() };
                         let _ = own::robot::save(&job);
-                        self.status = "robot job saved (run: own robot run)".into();
+                        self.status = format!("robot running on {} profiles…", job.targets.len());
+                        let _ = self.tx.send(Cmd::RunRobot(job));
                     }
                 });
                 ui.separator();
@@ -802,6 +848,7 @@ impl eframe::App for App {
                             if ui.selectable_label(settings.language == l, l).clicked() {
                                 settings.language = l.into();
                                 self.lang = l.into();
+                                let _ = own::settings::save(&settings);
                             }
                         }
                     });
@@ -822,9 +869,16 @@ impl eframe::App for App {
                     ui.end_row();
                     ui.label("API token");
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut settings.api_token.clone()).desired_width(320.0));
+                        let mut token = settings.api_token.clone();
+                        if ui.add(egui::TextEdit::singleline(&mut token).desired_width(320.0)).changed() {
+                            settings.api_token = token;
+                        }
                         if ui.small_button("rotate").clicked() {
                             settings.api_token = own::settings::random_token();
+                            match own::settings::save(&settings) {
+                                Ok(_) => self.status = "API token rotated".into(),
+                                Err(e) => self.fail("save failed", e),
+                            }
                         }
                     });
                     ui.end_row();
@@ -836,11 +890,17 @@ impl eframe::App for App {
                         }
                         if ui.small_button("set").clicked() && !pin.is_empty() {
                             settings.pin_hash = own::settings::hash_str(&pin);
-                            self.status = "PIN set".into();
+                            match own::settings::save(&settings) {
+                                Ok(_) => self.status = "PIN set".into(),
+                                Err(e) => self.fail("save failed", e),
+                            }
                         }
                         if ui.small_button("clear").clicked() {
                             settings.pin_hash.clear();
-                            self.status = "PIN cleared".into();
+                            match own::settings::save(&settings) {
+                                Ok(_) => self.status = "PIN cleared".into(),
+                                Err(e) => self.fail("save failed", e),
+                            }
                         }
                     });
                     ui.end_row();
@@ -865,6 +925,7 @@ impl eframe::App for App {
                         }
                         if ui.button("Check updates").clicked() {
                             self.update_result = "checking…".into();
+                            let _ = self.tx.send(Cmd::CheckUpdates(settings.update_url.clone()));
                         }
                     });
                     ui.end_row();
@@ -1858,6 +1919,47 @@ fn worker(mut rx: tokio::sync::mpsc::UnboundedReceiver<Cmd>, tx: Sender<Evt>, ru
                     }
                     let _ = own::proxy_pool::save(&list);
                     let _ = tx.send(Evt::PoolChecked(checked));
+                }
+                Cmd::FetchExt(name) => {
+                    let msg = match own::catalog::fetch(&name).await {
+                        Ok(()) => format!("installed {}", name),
+                        Err(e) => format!("fetch failed: {e}"),
+                    };
+                    let _ = tx.send(Evt::Extension(msg));
+                }
+                Cmd::CheckUpdates(url) => {
+                    let text = if url.trim().is_empty() {
+                        match own::update::latest().await {
+                            Ok(l) => {
+                                let cur = env!("CARGO_PKG_VERSION");
+                                if own::update::newer(&l.tag, cur) {
+                                    format!("update available: {cur} -> {} ({})", l.tag, l.url)
+                                } else {
+                                    format!("up to date ({cur}, latest {})", l.tag)
+                                }
+                            }
+                            Err(e) => format!("update check failed: {e}"),
+                        }
+                    } else {
+                        match reqwest::get(url.trim()).await {
+                            Ok(r) => match r.text().await {
+                                Ok(t) => format!("{} says: {}", url.trim(), t.trim().chars().take(80).collect::<String>()),
+                                Err(e) => format!("update check failed: {e}"),
+                            },
+                            Err(e) => format!("update check failed: {e}"),
+                        }
+                    };
+                    let _ = tx.send(Evt::Update(text));
+                }
+                Cmd::RunRobot(job) => {
+                    let msg = match own::robot::run(&job).await {
+                        Ok(rows) => {
+                            let ok: usize = rows.iter().map(|(_, n, _)| *n).sum();
+                            format!("robot done: {ok} cookies into {} profiles", rows.len())
+                        }
+                        Err(e) => format!("robot failed: {e}"),
+                    };
+                    let _ = tx.send(Evt::Robot(msg));
                 }
                 Cmd::Shutdown => break,
             }
