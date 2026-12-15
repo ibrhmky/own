@@ -466,7 +466,12 @@ impl eframe::App for App {
 
         egui::TopBottomPanel::top("top").frame(egui::Frame::none().fill(PANEL).inner_margin(12.0)).show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("own").size(18.0).strong().color(ACCENT));
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
+                ui.painter().circle_filled(rect.center(), 10.0, Color32::from_rgb(20, 28, 34));
+                ui.painter().circle_stroke(rect.center(), 6.0, egui::Stroke::new(2.2, ACCENT));
+                ui.painter().circle_filled(rect.center(), 2.0, Color32::from_rgb(236, 253, 245));
+                ui.add_space(2.0);
+                ui.label(RichText::new("own").size(18.0).strong().color(Color32::WHITE));
                 ui.label(RichText::new("local anti-detect profiles").color(DIM));
                 let (wname, members) = profile::workspace();
                 ui.label(RichText::new(format!("{}  ·  {} members", wname, members.len())).color(DIM).size(12.0));
@@ -480,7 +485,15 @@ impl eframe::App for App {
                     (View::Settings, "settings"),
                 ] {
                     let active = std::mem::discriminant(&self.view) == std::mem::discriminant(&v);
-                    if ui.selectable_label(active, t(&self.lang, key)).clicked() {
+                    let pill = egui::Button::new(
+                        RichText::new(t(&self.lang, key))
+                            .size(13.0)
+                            .color(if active { Color32::from_rgb(8, 14, 11) } else { Color32::from_rgb(170, 180, 192) }),
+                    )
+                    .fill(if active { ACCENT } else { Color32::TRANSPARENT })
+                    .rounding(14.0)
+                    .frame(true);
+                    if ui.add(pill).clicked() {
                         if matches!(v, View::Pool) {
                             self.pool = own::proxy_pool::load();
                         }
@@ -553,17 +566,17 @@ impl eframe::App for App {
             ui.separator();
             egui::ScrollArea::vertical().show(ui, |ui| {
                 let needle = self.filter.to_lowercase();
-                let rows: Vec<(String, String, String, String, bool, String)> = self
+                let rows: Vec<(String, String, String, String, bool, String, String)> = self
                     .profiles
                     .iter()
                     .filter(|p| self.folder_filter.is_empty() || p.folder == self.folder_filter)
                     .filter(|p| needle.is_empty() || p.name.to_lowercase().contains(&needle) || p.tags.iter().any(|t| t.to_lowercase().contains(&needle)))
-                    .map(|p| (p.id.clone(), p.name.clone(), p.folder.clone(), p.tags.join(", "), self.is_running(&p.id), p.engine.clone()))
+                    .map(|p| (p.id.clone(), p.name.clone(), p.folder.clone(), p.tags.join(", "), self.is_running(&p.id), p.engine.clone(), p.status.clone()))
                     .collect();
-                for (id, name, folder, tags, running, engine) in rows {
+                for (id, name, folder, tags, running, engine, status) in rows {
                     let selected = self.selected.as_deref() == Some(id.as_str());
-                    let fill = if selected { Color32::from_rgb(30, 40, 36) } else { Color32::TRANSPARENT };
-                    egui::Frame::none().fill(fill).inner_margin(8.0).show(ui, |ui| {
+                    let fill = if selected { Color32::from_rgb(26, 38, 33) } else { Color32::TRANSPARENT };
+                    egui::Frame::none().fill(fill).rounding(8.0).inner_margin(egui::Margin::symmetric(8.0, 7.0)).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             let mut sel = self.bulk_sel.contains(&id);
                             if ui.checkbox(&mut sel, "").changed() {
@@ -851,9 +864,40 @@ impl eframe::App for App {
                 } else {
                     (shown, DIM)
                 };
-                ui.label(RichText::new(label).color(color));
+                egui::Frame::none()
+                    .fill(match label {
+                        "running" => Color32::from_rgb(22, 58, 42),
+                        "crashed" => Color32::from_rgb(66, 26, 26),
+                        _ => Color32::from_rgb(30, 36, 44),
+                    })
+                    .rounding(10.0)
+                    .inner_margin(egui::Margin::symmetric(9.0, 3.0))
+                    .show(ui, |ui| {
+                        ui.label(RichText::new(label).color(color).size(11.0).strong());
+                    });
             });
             ui.label(RichText::new(&id).color(DIM).size(11.0));
+            ui.horizontal_wrapped(|ui| {
+                let fp = &p.fingerprint;
+                let gpu = fp.gpu_renderer.split('(').nth(1).and_then(|s| s.split(',').next()).unwrap_or("gpu");
+                let chips: Vec<String> = vec![
+                    fp.locale.clone(),
+                    fp.timezone.clone(),
+                    format!("{}x{}", fp.screen_w, fp.screen_h),
+                    format!("{} cores", fp.hardware_concurrency),
+                    format!("{} GB", fp.device_memory),
+                    gpu.trim().to_string(),
+                ];
+                for c in chips {
+                    egui::Frame::none()
+                        .fill(Color32::from_rgb(24, 30, 36))
+                        .rounding(9.0)
+                        .inner_margin(egui::Margin::symmetric(8.0, 2.0))
+                        .show(ui, |ui| {
+                            ui.label(RichText::new(c).color(Color32::from_rgb(150, 165, 180)).size(10.5));
+                        });
+                }
+            });
             if !self.status.is_empty() {
                 ui.label(RichText::new(&self.status).color(ACCENT).size(12.0));
             }
@@ -883,7 +927,16 @@ impl eframe::App for App {
                     (Tab::Ai, "AI"),
                     (Tab::Api, "API"),
                 ] {
-                    if ui.selectable_label(self.tab == t, label).clicked() {
+                    let active = self.tab == t;
+                    let tb = egui::Button::new(
+                        RichText::new(label)
+                            .size(13.0)
+                            .color(if active { ACCENT } else { DIM })
+                            .strong(),
+                    )
+                    .fill(if active { Color32::from_rgb(26, 38, 33) } else { Color32::TRANSPARENT })
+                    .rounding(6.0);
+                    if ui.add(tb).clicked() {
                         self.tab = t;
                     }
                 }
@@ -893,14 +946,14 @@ impl eframe::App for App {
             ui.separator();
             ui.horizontal(|ui| {
                 if running {
-                    if ui.button(t(&self.lang, "stop")).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(t(&self.lang, "stop")).color(Color32::WHITE)).fill(Color32::from_rgb(150, 62, 62)).rounding(6.0)).clicked() {
                         let _ = self.tx.send(Cmd::Stop(id.clone()));
                     }
                     if ui.button(t(&self.lang, "fingerprint")).clicked() {
                         let _ = self.tx.send(Cmd::Probe(id.clone()));
                     }
                 } else {
-                    if ui.button(RichText::new(t(&self.lang, "run")).strong()).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(t(&self.lang, "run")).strong().color(Color32::from_rgb(8, 14, 11))).fill(ACCENT).rounding(6.0)).clicked() {
                         self.save(ctx);
                         if let Some(p) = self.profiles.iter().find(|p| p.id == id).cloned() {
                             self.start_profile(p);
@@ -970,7 +1023,7 @@ impl eframe::App for App {
                     self.reload();
                     self.status = "repaired".into();
                 }
-                if ui.button(t(&self.lang, "delete")).clicked() {
+                if ui.add(egui::Button::new(RichText::new(t(&self.lang, "delete")).color(Color32::from_rgb(235, 150, 150)))).clicked() {
                     let _ = self.tx.send(Cmd::Stop(id.clone()));
                     let _ = std::fs::remove_dir_all(profile::dir_for(&id));
                     self.reload();
@@ -1962,6 +2015,7 @@ fn main() -> eframe::Result<()> {
     let _ = tx.send(Cmd::Shutdown);
     Ok(())
 }
+
 
 
 

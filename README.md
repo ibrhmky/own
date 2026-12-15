@@ -32,6 +32,13 @@ add the `own.local` hosts line when writable, and create a Start Menu entry.
 redacted zip: versions, engine verdict, activity tail, crash-dump list, browser
 log, fingerprint. No cookies, tokens or proxy passwords.
 
+### UI pass
+
+Against GoLogin's layout: brand mark, pill navigation with an accent active state, tinted status
+pills (running / crashed / ready), a fingerprint chip row under the profile id, an
+accent primary Run, red Stop, red-tinted Delete, and rounded profile cards with a status
+dot.
+
 ### Update check and audit
 
 `own update` compares the running version with the latest GitHub release.
