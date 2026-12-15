@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::profile::root;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Settings {
     pub language: String,
     /// FNV of the PIN; empty = no lock.

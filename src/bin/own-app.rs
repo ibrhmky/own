@@ -120,6 +120,10 @@ struct App {
     update_result: String,
     lang: String,
     bulk_sel: HashSet<String>,
+    confirm_delete: Option<String>,
+    confirm_bulk: bool,
+    import_path: Option<String>,
+    export_path: Option<String>,
 }
 
 const LOCALES: &[&str] = &[
@@ -173,6 +177,31 @@ fn bio_for(locale: &str) -> &'static str {
 
 fn lines(s: &str) -> Vec<String> {
     s.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()
+}
+
+/// Custom square checkbox matching the rounded card design.
+fn sq_check(ui: &mut egui::Ui, checked: bool) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(15.0, 15.0), egui::Sense::click());
+    let hovered = resp.hovered();
+    let bg = if checked {
+        ACCENT
+    } else if hovered {
+        CARD_HI
+    } else {
+        Color32::from_rgb(23, 24, 28)
+    };
+    let stroke = egui::Stroke::new(1.0, if checked { ACCENT } else { Color32::from_rgb(84, 88, 98) });
+    ui.painter().rect(rect, egui::Rounding::same(3.0), bg, stroke);
+    if checked {
+        let c = rect.center();
+        let pts = vec![
+            egui::pos2(c.x - 3.2, c.y + 0.2),
+            egui::pos2(c.x - 0.8, c.y + 2.8),
+            egui::pos2(c.x + 3.6, c.y - 2.6),
+        ];
+        ui.painter().add(egui::Shape::line(pts, egui::Stroke::new(1.8, ACCENT_INK)));
+    }
+    resp.clicked()
 }
 
 impl App {
@@ -250,7 +279,15 @@ impl App {
             tmpl_name: String::new(),
             start_min: std::env::var("OWN_MINIMIZED").is_ok(),
             cookie_count: None,
-            view: View::Profiles,
+            view: match std::env::var("OWN_VIEW").ok().as_deref() {
+                Some("pool") => View::Pool,
+                Some("catalog") => View::Catalog,
+                Some("sites") => View::Sites,
+                Some("robot") => View::Robot,
+                Some("activity") => View::Activity,
+                Some("settings") => View::Settings,
+                _ => View::Profiles,
+            },
             pool: own::proxy_pool::load(),
             pool_input: String::new(),
             vault_text: String::new(),
@@ -267,6 +304,10 @@ impl App {
             update_result: String::new(),
             lang: own::settings::load().language,
             bulk_sel: HashSet::new(),
+            confirm_delete: None,
+            confirm_bulk: false,
+            import_path: None,
+            export_path: None,
         }
     }
 
@@ -549,37 +590,6 @@ impl eframe::App for App {
                         self.view = v;
                     }
                 }
-                let n = self.bulk_sel.len();
-                if n > 0 {
-                    ui.label(RichText::new(format!("{n} selected")).color(ACCENT).size(12.0));
-                    if ui.small_button("Stop").clicked() {
-                        for id in self.bulk_sel.clone() {
-                            let _ = self.tx.send(Cmd::Stop(id));
-                        }
-                    }
-                    if ui.small_button("Delete").clicked() {
-                        for id in self.bulk_sel.clone() {
-                            let _ = self.tx.send(Cmd::Stop(id.clone()));
-                            let _ = std::fs::remove_dir_all(profile::dir_for(&id));
-                        }
-                        self.bulk_sel.clear();
-                        self.reload();
-                    }
-                    if ui.small_button("Start").clicked() {
-                        for id in self.bulk_sel.clone() {
-                            if let Some(p) = self.profiles.iter().find(|p| p.id == id).cloned() {
-                                self.start_profile(p);
-                            }
-                        }
-                    }
-                    if ui.small_button("CSV export").clicked() {
-                        let path = profile::root().join("profiles.csv");
-                        match own::bulk::export(&path.display().to_string()) {
-                            Ok(n) => self.status = format!("exported {n} rows"),
-                            Err(e) => self.fail("export failed", e),
-                        }
-                    }
-                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(egui::Button::new(RichText::new(t(&self.lang, "new_profile")).strong()).fill(Color32::from_rgb(38, 60, 50)).rounding(6.0)).clicked() {
                         let n = format!("profile-{}", self.profiles.len() + 1);
@@ -616,28 +626,77 @@ impl eframe::App for App {
         });
 
         egui::SidePanel::left("list").resizable(true).default_width(300.0).frame(egui::Frame::none().fill(PANEL).inner_margin(8.0)).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{} profiles", self.profiles.len())).color(DIM).size(12.0));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let folders = profile::folders().unwrap_or_default();
-                    egui::ComboBox::from_id_source("folder-filter")
-                        .selected_text(if self.folder_filter.is_empty() { "all folders".to_string() } else { self.folder_filter.clone() })
-                        .show_ui(ui, |ui| {
-                            if ui.selectable_label(self.folder_filter.is_empty(), "all folders").clicked() {
-                                self.folder_filter.clear();
-                            }
-                            for f in folders {
-                                if ui.selectable_label(self.folder_filter == f, &f).clicked() {
-                                    self.folder_filter = f.clone();
+            let needle = self.filter.to_lowercase();
+            let folders: Vec<String> = profile::folders().unwrap_or_default();
+            ui.horizontal_wrapped(|ui| {
+                let total = self.profiles.len();
+                ui.label(RichText::new(format!("{total} profiles")).color(DIM).size(12.0));
+                ui.add_space(2.0);
+                for f in folders.iter().take(4) {
+                    let active = self.folder_filter == *f;
+                    let b = egui::Button::new(
+                        RichText::new(f)
+                            .size(11.5)
+                            .color(if active { ACCENT_INK } else { DIM }),
+                    )
+                    .fill(if active { ACCENT } else { CARD })
+                    .stroke(egui::Stroke::new(1.0, if active { ACCENT } else { STROKE }))
+                    .rounding(11.0);
+                    if ui.add(b).clicked() {
+                        self.folder_filter = if active { String::new() } else { f.clone() };
+                    }
+                }
+                if !self.folder_filter.is_empty() {
+                    let b = egui::Button::new(RichText::new("all").size(11.5).color(DIM)).fill(CARD).rounding(11.0);
+                    if ui.add(b).clicked() {
+                        self.folder_filter.clear();
+                    }
+                }
+            });
+            ui.add_space(2.0);
+            ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("filter name / tag").desired_width(f32::INFINITY));
+            let n = self.bulk_sel.len();
+            if n > 0 {
+                ui.add_space(4.0);
+                egui::Frame::none()
+                    .fill(CARD)
+                    .stroke(egui::Stroke::new(1.0, STROKE))
+                    .rounding(8.0)
+                    .inner_margin(egui::Margin::symmetric(8.0, 6.0))
+                    .show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(format!("{n} selected")).color(ACCENT).size(11.5).strong());
+                            if ui.small_button("Run").clicked() {
+                                for id in self.bulk_sel.clone() {
+                                    if let Some(p) = self.profiles.iter().find(|p| p.id == id).cloned() {
+                                        self.start_profile(p);
+                                    }
                                 }
                             }
+                            if ui.small_button("Stop").clicked() {
+                                for id in self.bulk_sel.clone() {
+                                    let _ = self.tx.send(Cmd::Stop(id));
+                                }
+                            }
+                            if ui.small_button("CSV").clicked() {
+                                let path = profile::root().join("profiles.csv");
+                                match own::bulk::export(&path.display().to_string()) {
+                                    Ok(n) => self.status = format!("exported {n} rows to {}", path.display()),
+                                    Err(e) => self.fail("export failed", e),
+                                }
+                            }
+                            if ui.small_button("Delete").clicked() {
+                                self.confirm_bulk = true;
+                            }
+                            if ui.small_button("Clear").clicked() {
+                                self.bulk_sel.clear();
+                            }
                         });
-                });
-            });
-            ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("filter name / tag"));
+                    });
+            }
             ui.separator();
             egui::ScrollArea::vertical().show(ui, |ui| {
-                let needle = self.filter.to_lowercase();
+                let mut shown = 0usize;
                 let rows: Vec<(String, String, String, String, bool, String, String)> = self
                     .profiles
                     .iter()
@@ -646,22 +705,34 @@ impl eframe::App for App {
                     .map(|p| (p.id.clone(), p.name.clone(), p.folder.clone(), p.tags.join(", "), self.is_running(&p.id), p.engine.clone(), p.status.clone()))
                     .collect();
                 for (id, name, folder, tags, running, engine, status) in rows {
+                    shown += 1;
                     let selected = self.selected.as_deref() == Some(id.as_str());
                     let fill = if selected { Color32::from_rgb(26, 44, 36) } else { Color32::TRANSPARENT };
-                    egui::Frame::none().fill(fill).stroke(egui::Stroke::new(if selected { 1.0 } else { 0.0 }, Color32::from_rgb(44, 96, 72))).rounding(8.0).inner_margin(egui::Margin::symmetric(8.0, 7.0)).show(ui, |ui| {
+                    let stroke = egui::Stroke::new(if selected { 1.0 } else { 0.0 }, Color32::from_rgb(44, 96, 72));
+                    let mut quick = 0u8;
+                    egui::Frame::none().fill(fill).stroke(stroke).rounding(8.0).inner_margin(egui::Margin::symmetric(8.0, 7.0)).show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            let mut sel = self.bulk_sel.contains(&id);
-                            if ui.checkbox(&mut sel, "").changed() {
-                                if sel { self.bulk_sel.insert(id.clone()); } else { self.bulk_sel.remove(&id); }
-                            }
-                            let dot = if running {
-                                ACCENT
-                            } else if status == "crashed" {
-                                DANGER
-                            } else {
-                                Color32::from_rgb(70, 80, 92)
-                            };
-                            ui.label(RichText::new("●").color(dot).size(11.0));
+                            ui.vertical(|ui| {
+                                ui.add_space(3.0);
+                                ui.horizontal(|ui| {
+                                    let checked = self.bulk_sel.contains(&id);
+                                    if sq_check(ui, checked) {
+                                        if checked {
+                                            self.bulk_sel.remove(&id);
+                                        } else {
+                                            self.bulk_sel.insert(id.clone());
+                                        }
+                                    }
+                                    let dot = if running {
+                                        ACCENT
+                                    } else if status == "crashed" {
+                                        DANGER
+                                    } else {
+                                        Color32::from_rgb(70, 80, 92)
+                                    };
+                                    ui.label(RichText::new("●").color(dot).size(11.0));
+                                });
+                            });
                             ui.vertical(|ui| {
                                 if ui.selectable_label(selected, RichText::new(&name).strong()).clicked() {
                                     self.select(id.clone());
@@ -673,12 +744,45 @@ impl eframe::App for App {
                                 if !tags.is_empty() {
                                     meta.push(tags.clone());
                                 }
-                                if !engine.is_empty() && engine != "chrome" { meta.push(format!("engine:{engine}")); }
-                                if !meta.is_empty() {
+                                if !engine.is_empty() && engine != "chrome" {
+                                    meta.push(engine.clone());
+                                }
+                                if meta.is_empty() {
+                                    let mut label = if running { "running" } else { status.as_str() };
+                                    if label.is_empty() || label == "running" {
+                                        label = "ready";
+                                    }
+                                    ui.label(RichText::new(label).color(if running { ACCENT } else if label == "crashed" { DANGER } else { MUTED }).size(11.0));
+                                } else {
                                     ui.label(RichText::new(meta.join(" · ")).color(DIM).size(11.0));
                                 }
                             });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let (icon, col, tip) = if running { ("■", DANGER, "Stop") } else { ("▶", ACCENT, "Run") };
+                                let b = egui::Button::new(RichText::new(icon).size(10.0).color(col))
+                                    .fill(Color32::TRANSPARENT)
+                                    .stroke(egui::Stroke::NONE)
+                                    .rounding(4.0);
+                                if ui.add(b).on_hover_text(tip).clicked() {
+                                    quick = if running { 2 } else { 1 };
+                                }
+                            });
                         });
+                    });
+                    ui.add_space(2.0);
+                    if quick == 1 {
+                        if let Some(p) = self.profiles.iter().find(|p| p.id == id).cloned() {
+                            self.start_profile(p);
+                        }
+                    } else if quick == 2 {
+                        let _ = self.tx.send(Cmd::Stop(id.clone()));
+                    }
+                }
+                if shown == 0 {
+                    ui.add_space(16.0);
+                    ui.vertical_centered(|ui| {
+                        ui.label(RichText::new("No profiles match").color(DIM));
+                        ui.label(RichText::new("clear the filter or create a new profile").color(MUTED).size(11.5));
                     });
                 }
             });
@@ -839,111 +943,188 @@ impl eframe::App for App {
             }
 
             if matches!(self.view, View::Settings) {
-                let mut settings = own::settings::load();
+                let saved = own::settings::load();
+                let mut settings = saved.clone();
                 ui.heading(RichText::new("Settings").color(Color32::WHITE));
-                egui::Grid::new("set").num_columns(2).spacing([18.0, 10.0]).show(ui, |ui| {
-                    ui.label("Language");
-                    egui::ComboBox::from_id_source("lang").selected_text(settings.language.clone()).show_ui(ui, |ui| {
-                        for l in ["en", "tr", "de", "es", "ru"] {
-                            if ui.selectable_label(settings.language == l, l).clicked() {
-                                settings.language = l.into();
-                                self.lang = l.into();
-                                let _ = own::settings::save(&settings);
-                            }
-                        }
-                    });
-                    ui.end_row();
-                    ui.label("Profile limit (0 = none)");
-                    let mut n = settings.max_profiles;
-                    if ui.add(egui::DragValue::new(&mut n).range(0..=9999)).changed() {
-                        settings.max_profiles = n;
-                    }
-                    ui.end_row();
-                    ui.label("Current user");
-                    let mut u = settings.current_user.clone();
-                    if ui.text_edit_singleline(&mut u).changed() { settings.current_user = u; }
-                    ui.end_row();
-                    ui.label("Update URL");
-                    let mut uu = settings.update_url.clone();
-                    if ui.add(egui::TextEdit::singleline(&mut uu).hint_text("https://…/version.txt")).changed() { settings.update_url = uu; }
-                    ui.end_row();
-                    ui.label("API token");
-                    ui.horizontal(|ui| {
-                        let mut token = settings.api_token.clone();
-                        if ui.add(egui::TextEdit::singleline(&mut token).desired_width(320.0)).changed() {
-                            settings.api_token = token;
-                        }
-                        if ui.small_button("rotate").clicked() {
-                            settings.api_token = own::settings::random_token();
-                            match own::settings::save(&settings) {
-                                Ok(_) => self.status = "API token rotated".into(),
-                                Err(e) => self.fail("save failed", e),
-                            }
-                        }
-                    });
-                    ui.end_row();
-                    ui.label("PIN lock");
-                    ui.horizontal(|ui| {
-                        let mut pin = self.pin_input.clone();
-                        if ui.add(egui::TextEdit::singleline(&mut pin).password(true).desired_width(140.0)).changed() {
-                            self.pin_input = pin.clone();
-                        }
-                        if ui.small_button("set").clicked() && !pin.is_empty() {
-                            settings.pin_hash = own::settings::hash_str(&pin);
-                            match own::settings::save(&settings) {
-                                Ok(_) => self.status = "PIN set".into(),
-                                Err(e) => self.fail("save failed", e),
-                            }
-                        }
-                        if ui.small_button("clear").clicked() {
-                            settings.pin_hash.clear();
-                            match own::settings::save(&settings) {
-                                Ok(_) => self.status = "PIN cleared".into(),
-                                Err(e) => self.fail("save failed", e),
-                            }
-                        }
-                    });
-                    ui.end_row();
-                    ui.label("Sync");
-                    ui.horizontal(|ui| {
-                        if ui.button("Export workspace…").clicked() {
-                            let dir = own::profile::root().join("sync-out");
-                            match own::sync::export_all(&dir) {
-                                Ok(n) => self.status = format!("exported {n} items to {}", dir.display()),
-                                Err(e) => self.fail("export failed", e),
-                            }
-                        }
-                        if ui.button("Import workspace…").clicked() {
-                            let dir = own::profile::root().join("sync-out");
-                            match own::sync::import_all(&dir) {
-                                Ok(n) => {
-                                    self.reload();
-                                    self.status = format!("imported {n} items");
+                ui.label(RichText::new("Stored locally on this machine.").color(DIM).size(12.0));
+                ui.add_space(10.0);
+                egui::Frame::none()
+                    .fill(CARD)
+                    .stroke(egui::Stroke::new(1.0, STROKE))
+                    .rounding(10.0)
+                    .inner_margin(egui::Margin::same(18.0))
+                    .show(ui, |ui| {
+                        ui.set_max_width(760.0);
+                        ui.label(RichText::new("GENERAL").color(MUTED).size(10.5).strong());
+                        ui.add_space(6.0);
+                        egui::Grid::new("set").num_columns(2).spacing([24.0, 12.0]).min_col_width(170.0).show(ui, |ui| {
+                            ui.label("Language");
+                            egui::ComboBox::from_id_source("lang").selected_text(settings.language.clone()).show_ui(ui, |ui| {
+                                for l in ["en", "tr", "de", "es", "ru"] {
+                                    if ui.selectable_label(settings.language == l, l).clicked() {
+                                        settings.language = l.into();
+                                        self.lang = l.into();
+                                        match own::settings::save(&settings) {
+                                            Ok(_) => self.status = "language saved".into(),
+                                            Err(e) => self.fail("save failed", e),
+                                        }
+                                    }
                                 }
-                                Err(e) => self.fail("import failed", e),
+                            });
+                            ui.end_row();
+                            ui.label("Profile limit (0 = none)");
+                            let mut n = settings.max_profiles;
+                            if ui.add(egui::DragValue::new(&mut n).range(0..=9999)).changed() {
+                                settings.max_profiles = n;
                             }
-                        }
-                        if ui.button("Check updates").clicked() {
-                            self.update_result = "checking…".into();
-                            let _ = self.tx.send(Cmd::CheckUpdates(settings.update_url.clone()));
-                        }
+                            ui.end_row();
+                            ui.label("Current user");
+                            let mut u = settings.current_user.clone();
+                            if ui.text_edit_singleline(&mut u).changed() { settings.current_user = u; }
+                            ui.end_row();
+                        });
+                        ui.add_space(12.0);
+                        ui.separator();
+                        ui.add_space(6.0);
+                        ui.label(RichText::new("API & UPDATES").color(MUTED).size(10.5).strong());
+                        ui.add_space(6.0);
+                        egui::Grid::new("set2").num_columns(2).spacing([24.0, 12.0]).min_col_width(170.0).show(ui, |ui| {
+                            ui.label("API token");
+                            ui.horizontal(|ui| {
+                                let mut token = settings.api_token.clone();
+                                if ui.add(egui::TextEdit::singleline(&mut token).desired_width(320.0)).changed() {
+                                    settings.api_token = token;
+                                }
+                                if ui.small_button("rotate").clicked() {
+                                    settings.api_token = own::settings::random_token();
+                                    self.status = "API token rotated".into();
+                                }
+                            });
+                            ui.end_row();
+                            ui.label("PIN lock");
+                            ui.horizontal(|ui| {
+                                let mut pin = self.pin_input.clone();
+                                if ui.add(egui::TextEdit::singleline(&mut pin).password(true).hint_text("PIN").desired_width(140.0)).changed() {
+                                    self.pin_input = pin.clone();
+                                }
+                                let has_pin = !settings.pin_hash.is_empty();
+                                if ui.add_enabled(!pin.is_empty(), egui::Button::new("Set PIN")).clicked() {
+                                    settings.pin_hash = own::settings::hash_str(&pin);
+                                    self.pin_input.clear();
+                                    match own::settings::save(&settings) {
+                                        Ok(_) => self.status = "PIN set".into(),
+                                        Err(e) => self.fail("save failed", e),
+                                    }
+                                }
+                                if ui.add_enabled(has_pin, egui::Button::new("Clear PIN")).clicked() {
+                                    settings.pin_hash.clear();
+                                    match own::settings::save(&settings) {
+                                        Ok(_) => self.status = "PIN cleared".into(),
+                                        Err(e) => self.fail("save failed", e),
+                                    }
+                                }
+                                ui.label(RichText::new(if has_pin { "PIN is active" } else { "no PIN" }).color(if has_pin { ACCENT } else { MUTED }).size(11.0));
+                            });
+                            ui.end_row();
+                            ui.label("Update URL");
+                            let mut uu = settings.update_url.clone();
+                            if ui.add(egui::TextEdit::singleline(&mut uu).hint_text("https://…/version.txt (empty = GitHub release)").desired_width(360.0)).changed() { settings.update_url = uu; }
+                            ui.end_row();
+                            ui.label("Release channel");
+                            ui.horizontal(|ui| {
+                                if ui.button("Check for updates").clicked() {
+                                    self.update_result = "checking…".into();
+                                    let _ = self.tx.send(Cmd::CheckUpdates(settings.update_url.clone()));
+                                }
+                                if !self.update_result.is_empty() {
+                                    ui.label(RichText::new(&self.update_result).color(if self.update_result.contains("failed") { DANGER } else { DIM }).size(12.0));
+                                }
+                            });
+                            ui.end_row();
+                        });
+                        ui.add_space(12.0);
+                        ui.separator();
+                        ui.add_space(6.0);
+                        ui.label(RichText::new("SYNC").color(MUTED).size(10.5).strong());
+                        ui.add_space(6.0);
+                        egui::Grid::new("set3").num_columns(2).spacing([24.0, 12.0]).min_col_width(170.0).show(ui, |ui| {
+                            ui.label("Sync folder");
+                            let mut sd = settings.sync_dir.clone();
+                            if ui.add(egui::TextEdit::singleline(&mut sd).hint_text("shared folder path (empty = off)").desired_width(360.0)).changed() { settings.sync_dir = sd; }
+                            ui.end_row();
+                            ui.label("Sync every (min)");
+                            let mut m = settings.sync_minutes as i64;
+                            if ui.add(egui::DragValue::new(&mut m).range(1..=1440)).changed() {
+                                settings.sync_minutes = m.max(1) as u64;
+                            }
+                            ui.end_row();
+                            ui.label("Workspace export");
+                            ui.horizontal(|ui| {
+                                if ui.button("Export to sync-out").clicked() {
+                                    let dir = own::profile::root().join("sync-out");
+                                    match own::sync::export_all(&dir) {
+                                        Ok(n) => self.status = format!("exported {n} items to {}", dir.display()),
+                                        Err(e) => self.fail("export failed", e),
+                                    }
+                                }
+                                if ui.button("Import from sync-out").clicked() {
+                                    let dir = own::profile::root().join("sync-out");
+                                    match own::sync::import_all(&dir) {
+                                        Ok(n) => {
+                                            self.reload();
+                                            self.status = format!("imported {n} items");
+                                        }
+                                        Err(e) => self.fail("import failed", e),
+                                    }
+                                }
+                            });
+                            ui.end_row();
+                        });
                     });
-                    ui.end_row();
-                });
-                if ui.button("Save settings").clicked() {
-                    match own::settings::save(&settings) {
-                        Ok(_) => self.status = "settings saved".into(),
-                        Err(e) => self.fail("save failed", e),
+                let dirty = settings != saved;
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    let b = egui::Button::new(RichText::new("Save settings").strong().color(if dirty { ACCENT_INK } else { MUTED }))
+                        .fill(if dirty { ACCENT } else { CARD })
+                        .rounding(6.0);
+                    if ui.add_enabled(dirty, b).clicked() {
+                        match own::settings::save(&settings) {
+                            Ok(_) => self.status = "settings saved".into(),
+                            Err(e) => self.fail("save failed", e),
+                        }
                     }
-                }
-                if !self.update_result.is_empty() {
-                    ui.separator();
-                    ui.label(RichText::new(&self.update_result).color(DIM));
-                }
+                    if ui.add_enabled(dirty, egui::Button::new("Discard")).clicked() {
+                        self.status = "changes discarded".into();
+                    }
+                    if dirty {
+                        ui.label(RichText::new("●  Unsaved changes").color(Color32::from_rgb(245, 190, 90)).size(12.0));
+                    }
+                });
                 return;
             }
             let Some(p) = self.edit.clone() else {
-                ui.centered_and_justified(|ui| ui.label(RichText::new("Select a profile or create one").color(DIM)));
+                ui.vertical_centered(|ui| {
+                    ui.add_space(90.0);
+                    egui::Frame::none()
+                        .fill(CARD)
+                        .stroke(egui::Stroke::new(1.0, STROKE))
+                        .rounding(14.0)
+                        .inner_margin(egui::Margin::same(28.0))
+                        .show(ui, |ui| {
+                            ui.label(RichText::new("No profile selected").color(Color32::WHITE).size(18.0).strong());
+                            ui.add_space(4.0);
+                            ui.label(RichText::new("Pick a profile on the left or create a fresh identity.").color(DIM).size(12.5));
+                            ui.add_space(12.0);
+                            let b = egui::Button::new(RichText::new("+ New profile").strong().color(ACCENT_INK)).fill(ACCENT).rounding(6.0);
+                            if ui.add(b).clicked() {
+                                let n = format!("profile-{}", self.profiles.len() + 1);
+                                if let Ok(p) = profile::new_profile(&n, "", None, "https://browserleaks.com/canvas") {
+                                    self.reload();
+                                    self.select(p.id);
+                                }
+                            }
+                        });
+                });
                 return;
             };
             let id = p.id.clone();
@@ -994,23 +1175,6 @@ impl eframe::App for App {
                         });
                 }
             });
-            if !self.status.is_empty() {
-                ui.label(RichText::new(&self.status).color(ACCENT).size(12.0));
-            }
-            if let Some(detail) = self.error_detail.clone() {
-                ui.horizontal_wrapped(|ui| {
-                    let first = detail.lines().next().unwrap_or("").chars().take(70).collect::<String>();
-                    ui.label(RichText::new(first).color(Color32::from_rgb(240, 130, 130)).size(11.0));
-                    if ui.small_button("copy details").clicked() {
-                        ctx.copy_text(detail.clone());
-                        self.status = "error details copied".into();
-                    }
-                    if ui.small_button("dismiss").clicked() {
-                        self.error_detail = None;
-                    }
-                });
-            }
-
             ui.horizontal_wrapped(|ui| {
                 for (t, label) in [
                     (Tab::General, "General"),
@@ -1038,19 +1202,21 @@ impl eframe::App for App {
                     }
                 }
             });
+            ui.add_space(6.0);
             ui.separator();
-
-            ui.separator();
-            ui.horizontal(|ui| {
+            ui.add_space(2.0);
+            ui.horizontal_wrapped(|ui| {
                 if running {
-                    if ui.add(egui::Button::new(RichText::new(t(&self.lang, "stop")).color(Color32::from_rgb(255, 214, 214))).fill(Color32::from_rgb(74, 34, 34)).rounding(6.0)).clicked() {
+                    let b = egui::Button::new(RichText::new(t(&self.lang, "stop")).strong().color(Color32::from_rgb(255, 214, 214))).fill(Color32::from_rgb(74, 34, 34)).rounding(6.0);
+                    if ui.add(b).clicked() {
                         let _ = self.tx.send(Cmd::Stop(id.clone()));
                     }
                     if ui.button(t(&self.lang, "fingerprint")).clicked() {
                         let _ = self.tx.send(Cmd::Probe(id.clone()));
                     }
                 } else {
-                    if ui.add(egui::Button::new(RichText::new(t(&self.lang, "run")).strong().color(ACCENT_INK)).fill(ACCENT).rounding(6.0)).clicked() {
+                    let b = egui::Button::new(RichText::new(t(&self.lang, "run")).strong().color(ACCENT_INK)).fill(ACCENT).rounding(6.0);
+                    if ui.add(b).clicked() {
                         self.save(ctx);
                         if let Some(p) = self.profiles.iter().find(|p| p.id == id).cloned() {
                             self.start_profile(p);
@@ -1058,75 +1224,72 @@ impl eframe::App for App {
                     }
                 }
                 let rec_on = own::recorder::active(&id).is_some();
-                if ui.button(if rec_on { t(&self.lang, "stop_rec") } else { t(&self.lang, "record") }).on_hover_text("~1 fps screen recording, 30 min cap").clicked() {
-                    if rec_on {
-                        match own::recorder::finish(&id) {
-                            Some(d) => self.status = format!("recording saved: {}", d.display()),
-                            None => self.status = "not recording".into(),
-                        }
-                    } else {
-                        match own::recorder::begin_capture(&id) {
-                            Ok(d) => self.status = format!("recording -> {}", d.display()),
-                            Err(e) => self.fail("record failed", e),
-                        }
-                    }
-                }
-                if ui.button(t(&self.lang, "diagnose")).on_hover_text("write a redacted zip for a bug report").clicked() {
-                    match own::diag::bundle(&id) {
-                        Ok(p) => {
-                            ctx.copy_text(p.display().to_string());
-                            self.status = format!("diagnostics: {} (path copied)", p.display());
-                        }
-                        Err(e) => self.fail("diagnostics failed", e),
-                    }
-                }
-                if ui.button(t(&self.lang, "randomize")).clicked() {
-                    self.randomize(ctx);
-                }
-                if ui.button(t(&self.lang, "duplicate")).clicked() {
-                    if let Ok(c) = profile::duplicate(&id) {
-                        self.reload();
-                        self.select(c.id);
-                        self.status = "duplicated".into();
-                    }
-                }
-                if ui.button(t(&self.lang, "export")).clicked() {
-                    if let Ok(txt) = profile::export_json(&id) {
-                        let path = profile::dir_for(&id).join("export.json");
-                        let _ = std::fs::write(&path, txt);
-                        self.status = format!("exported to {}", path.display());
-                    }
-                }
-                if ui.button(t(&self.lang, "share")).clicked() {
-                    if let Ok(link) = profile::share_link(&id) {
-                        ctx.copy_text(link.clone());
-                        self.status = "share link copied".into();
-                    }
-                }
-                if ui.button("Import…").clicked() {
-                    let path = profile::root().join("import.json");
-                    if let Ok(txt) = std::fs::read_to_string(&path) {
-                        if let Ok(p2) = profile::import_json(&txt) {
+                ui.menu_button("More…", |ui| {
+                    ui.set_min_width(210.0);
+                    if ui.button(t(&self.lang, "duplicate")).clicked() {
+                        if let Ok(c) = profile::duplicate(&id) {
                             self.reload();
-                            self.select(p2.id);
-                            self.status = format!("imported from {}", path.display());
+                            self.select(c.id);
+                            self.status = "duplicated".into();
                         }
-                    } else {
-                        self.status = format!("put a profile json at {}", path.display());
+                        ui.close_menu();
                     }
-                }
-                if ui.button(t(&self.lang, "repair")).clicked() {
-                    let _ = profile::repair(&id);
-                    self.reload();
-                    self.status = "repaired".into();
-                }
-                if ui.add(egui::Button::new(RichText::new(t(&self.lang, "delete")).color(DANGER))).clicked() {
-                    let _ = self.tx.send(Cmd::Stop(id.clone()));
-                    let _ = std::fs::remove_dir_all(profile::dir_for(&id));
-                    self.reload();
-                    self.selected = None;
-                    self.edit = None;
-                }
+                    if ui.button(t(&self.lang, "randomize")).clicked() {
+                        self.randomize(ctx);
+                        ui.close_menu();
+                    }
+                    if ui.button(t(&self.lang, "repair")).clicked() {
+                        let _ = profile::repair(&id);
+                        self.reload();
+                        self.status = "repaired".into();
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button("Export profile to file…").clicked() {
+                        self.export_path = Some(profile::dir_for(&id).join("export.json").display().to_string());
+                        ui.close_menu();
+                    }
+                    if ui.button("Import profile from file…").clicked() {
+                        self.import_path = Some(profile::root().join("import.json").display().to_string());
+                        ui.close_menu();
+                    }
+                    if ui.button(t(&self.lang, "share")).clicked() {
+                        if let Ok(link) = profile::share_link(&id) {
+                            ctx.copy_text(link.clone());
+                            self.status = "share link copied".into();
+                        }
+                        ui.close_menu();
+                    }
+                    if ui.button(t(&self.lang, "diagnose")).on_hover_text("write a redacted zip for a bug report").clicked() {
+                        match own::diag::bundle(&id) {
+                            Ok(p) => {
+                                ctx.copy_text(p.display().to_string());
+                                self.status = format!("diagnostics: {} (path copied)", p.display());
+                            }
+                            Err(e) => self.fail("diagnostics failed", e),
+                        }
+                        ui.close_menu();
+                    }
+                    if ui.button(if rec_on { t(&self.lang, "stop_rec") } else { t(&self.lang, "record") }).on_hover_text("~1 fps screen recording, 30 min cap").clicked() {
+                        if rec_on {
+                            match own::recorder::finish(&id) {
+                                Some(d) => self.status = format!("recording saved: {}", d.display()),
+                                None => self.status = "not recording".into(),
+                            }
+                        } else {
+                            match own::recorder::begin_capture(&id) {
+                                Ok(d) => self.status = format!("recording -> {}", d.display()),
+                                Err(e) => self.fail("record failed", e),
+                            }
+                        }
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button(RichText::new(format!("{} profile", t(&self.lang, "delete"))).color(DANGER)).clicked() {
+                        self.confirm_delete = Some(id.clone());
+                        ui.close_menu();
+                    }
+                });
             });
 
             let mut save_now = false;
@@ -1136,20 +1299,22 @@ impl eframe::App for App {
                     .stroke(egui::Stroke::new(1.0, STROKE))
                     .rounding(10.0)
                     .inner_margin(egui::Margin::same(16.0))
-                    .show(ui, |ui| match self.tab {
+                    .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    match self.tab {
                 Tab::General => {
                     egui::Grid::new("g").num_columns(2).spacing([18.0, 10.0]).show(ui, |ui| {
                         ui.label("Name");
                         let mut v = p.name.clone();
-                        if ui.text_edit_singleline(&mut v).changed() { self.edit.as_mut().unwrap().name = v; save_now = true; }
+                        if ui.add(egui::TextEdit::singleline(&mut v).desired_width(440.0)).changed() { self.edit.as_mut().unwrap().name = v; save_now = true; }
                         ui.end_row();
                         ui.label("Folder");
                         let mut v = p.folder.clone();
-                        if ui.text_edit_singleline(&mut v).changed() { self.edit.as_mut().unwrap().folder = v; save_now = true; }
+                        if ui.add(egui::TextEdit::singleline(&mut v).desired_width(440.0)).changed() { self.edit.as_mut().unwrap().folder = v; save_now = true; }
                         ui.end_row();
                         ui.label("Tags");
                         let mut v = p.tags.join(", ");
-                        if ui.text_edit_singleline(&mut v).changed() { self.edit.as_mut().unwrap().tags = v.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(); save_now = true; }
+                        if ui.add(egui::TextEdit::singleline(&mut v).desired_width(440.0)).changed() { self.edit.as_mut().unwrap().tags = v.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(); save_now = true; }
                         ui.end_row();
                         ui.label("Status");
                         egui::ComboBox::from_id_source("status").selected_text(if p.status.is_empty() { "ready".to_string() } else { p.status.clone() }).show_ui(ui, |ui| {
@@ -1217,15 +1382,15 @@ impl eframe::App for App {
                         }
                         ui.label("Notes");
                         let mut v = p.notes.clone();
-                        if ui.text_edit_multiline(&mut v).changed() { self.edit.as_mut().unwrap().notes = v; save_now = true; }
+                        if ui.add(egui::TextEdit::multiline(&mut v).desired_rows(4).desired_width(440.0)).changed() { self.edit.as_mut().unwrap().notes = v; save_now = true; }
                         ui.end_row();
                         ui.label("Start URL");
                         let mut v = p.start_url.clone();
-                        if ui.text_edit_singleline(&mut v).changed() { self.edit.as_mut().unwrap().start_url = v; save_now = true; }
+                        if ui.add(egui::TextEdit::singleline(&mut v).desired_width(440.0)).changed() { self.edit.as_mut().unwrap().start_url = v; save_now = true; }
                         ui.end_row();
                         ui.label("Startup tabs");
                         let mut v = p.startup_tabs.join("\n");
-                        if ui.add(egui::TextEdit::multiline(&mut v).desired_rows(3)).changed() {
+                        if ui.add(egui::TextEdit::multiline(&mut v).desired_rows(3).desired_width(440.0)).changed() {
                             self.edit.as_mut().unwrap().startup_tabs = lines(&v);
                             save_now = true;
                         }
@@ -1741,6 +1906,7 @@ impl eframe::App for App {
                     ui.add_space(6.0);
                     ui.label(RichText::new("CLI: own run <name>, own fp <name>, own cookies <name> export|import|clear").monospace());
                 }
+                }
                     });
             });
 
@@ -1772,6 +1938,185 @@ impl eframe::App for App {
                         }
                     }
                 });
+        }
+
+        // --- Modal dialogs ---------------------------------------------------
+        if let Some(del_id) = self.confirm_delete.clone() {
+            let name = self
+                .profiles
+                .iter()
+                .find(|p| p.id == del_id)
+                .map(|p| p.name.clone())
+                .unwrap_or_else(|| del_id.clone());
+            let mut close = false;
+            let mut do_delete = false;
+            egui::Window::new("Delete profile?")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.set_min_width(340.0);
+                    ui.label(RichText::new(format!("Delete \"{name}\"?")).strong().size(14.0));
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("The browser profile and its local data will be removed. This cannot be undone.").color(DIM).size(12.0));
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                        let b = egui::Button::new(RichText::new("Delete").strong().color(Color32::WHITE)).fill(Color32::from_rgb(140, 52, 52)).rounding(6.0);
+                        if ui.add(b).clicked() {
+                            do_delete = true;
+                        }
+                    });
+                });
+            if close {
+                self.confirm_delete = None;
+            }
+            if do_delete {
+                let _ = self.tx.send(Cmd::Stop(del_id.clone()));
+                let _ = std::fs::remove_dir_all(profile::dir_for(&del_id));
+                self.bulk_sel.remove(&del_id);
+                if self.selected.as_deref() == Some(del_id.as_str()) {
+                    self.selected = None;
+                    self.edit = None;
+                }
+                self.reload();
+                self.confirm_delete = None;
+                self.status = format!("deleted {name}");
+            }
+        }
+
+        if self.confirm_bulk {
+            let n = self.bulk_sel.len();
+            let mut close = false;
+            let mut do_delete = false;
+            egui::Window::new("Delete selected profiles?")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.set_min_width(340.0);
+                    ui.label(RichText::new(format!("Delete {n} profiles?")).strong().size(14.0));
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("Their local data will be removed. This cannot be undone.").color(DIM).size(12.0));
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                        let b = egui::Button::new(RichText::new("Delete all").strong().color(Color32::WHITE)).fill(Color32::from_rgb(140, 52, 52)).rounding(6.0);
+                        if ui.add(b).clicked() {
+                            do_delete = true;
+                        }
+                    });
+                });
+            if close {
+                self.confirm_bulk = false;
+            }
+            if do_delete {
+                for id in self.bulk_sel.clone() {
+                    let _ = self.tx.send(Cmd::Stop(id.clone()));
+                    let _ = std::fs::remove_dir_all(profile::dir_for(&id));
+                    if self.selected.as_deref() == Some(id.as_str()) {
+                        self.selected = None;
+                        self.edit = None;
+                    }
+                }
+                self.bulk_sel.clear();
+                self.confirm_bulk = false;
+                self.reload();
+                self.status = format!("deleted {n} profiles");
+            }
+        }
+
+        if let Some(mut path) = self.import_path.clone() {
+            let mut close = false;
+            let mut run = false;
+            egui::Window::new("Import profile")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.set_min_width(440.0);
+                    ui.label(RichText::new("Path to the exported profile .json file").color(DIM).size(12.0));
+                    ui.add_space(4.0);
+                    ui.add(egui::TextEdit::singleline(&mut path).desired_width(f32::INFINITY));
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                        let b = egui::Button::new(RichText::new("Import").strong().color(ACCENT_INK)).fill(ACCENT).rounding(6.0);
+                        if ui.add(b).clicked() {
+                            run = true;
+                        }
+                    });
+                });
+            if close {
+                self.import_path = None;
+            } else {
+                self.import_path = Some(path.clone());
+            }
+            if run {
+                match std::fs::read_to_string(path.trim()) {
+                    Ok(txt) => match profile::import_json(&txt) {
+                        Ok(p2) => {
+                            self.reload();
+                            self.select(p2.id);
+                            self.status = format!("imported from {}", path.trim());
+                            self.import_path = None;
+                        }
+                        Err(e) => self.fail("import failed", e),
+                    },
+                    Err(e) => self.fail("import failed", format!("cannot read {}: {e}", path.trim())),
+                }
+            }
+        }
+
+        if let Some(mut path) = self.export_path.clone() {
+            let mut close = false;
+            let mut run = false;
+            let target = self.selected.clone();
+            egui::Window::new("Export profile")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ctx, |ui| {
+                    ui.set_min_width(440.0);
+                    ui.label(RichText::new("Write the profile configuration to this file").color(DIM).size(12.0));
+                    ui.add_space(4.0);
+                    ui.add(egui::TextEdit::singleline(&mut path).desired_width(f32::INFINITY));
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            close = true;
+                        }
+                        let b = egui::Button::new(RichText::new("Export").strong().color(ACCENT_INK)).fill(ACCENT).rounding(6.0);
+                        if ui.add(b).clicked() {
+                            run = true;
+                        }
+                    });
+                });
+            if close {
+                self.export_path = None;
+            } else {
+                self.export_path = Some(path.clone());
+            }
+            if run {
+                if let Some(id) = target {
+                    match profile::export_json(&id) {
+                        Ok(txt) => match std::fs::write(path.trim(), &txt) {
+                            Ok(_) => {
+                                self.status = format!("exported to {}", path.trim());
+                                self.export_path = None;
+                            }
+                            Err(e) => self.fail("export failed", e),
+                        },
+                        Err(e) => self.fail("export failed", e),
+                    }
+                }
+            }
         }
     }
 }

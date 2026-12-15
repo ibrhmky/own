@@ -40,6 +40,12 @@ nav pill), tinted danger fills for Stop/Delete, inputs as recessed fields, the e
 content inside a bordered card, fingerprint chips as outlined pills, profile cards with an
 accent border when selected.
 
+Usability pass: full-width editor card, a **More…** overflow menu for secondary
+profile actions, confirm dialogs before single/bulk delete, import/export path dialogs,
+custom square checkboxes, quick Run/Stop buttons and folder chips in the sidebar,
+contextual bulk toolbar in the sidebar, Settings grouped into cards with dirty-state
+Save/Discard plus Sync folder/minutes, and a global bottom status bar.
+
 Earlier pass, against GoLogin's layout: brand mark, pill navigation with an accent active state, tinted status
 pills (running / crashed / ready), a fingerprint chip row under the profile id, an
 accent primary Run, red Stop, red-tinted Delete, and rounded profile cards with a status
