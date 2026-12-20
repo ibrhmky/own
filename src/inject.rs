@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use crate::profile::Fingerprint;
+use crate::profile::{Fingerprint, Profile};
 
 /// GL parameter name -> enum, for the states we spoof.
 const GL_PARAMS: &[(&str, u32)] = &[
@@ -33,8 +33,6 @@ pub fn gl_script(fp: &Fingerprint) -> String {
     let renderer = serde_json::to_string(&fp.gpu_renderer).unwrap_or_else(|_| "\"\"".into());
     format!(
         r#"(() => {{
-  if (window.__ownGl) return;
-  window.__ownGl = true;
   const P = {params};
   const GP = Object.create(null);
   GP[37445] = {vendor};
@@ -66,6 +64,30 @@ pub fn gl_script(fp: &Fingerprint) -> String {
 }})();
 "#
     )
+}
+
+/// Write the per-profile MAIN-world content-script extension used by Orbita.
+/// It keeps the WebGL identity patch alive across navigations and new tabs
+/// without holding a devtools connection (which Cloudflare Turnstile detects).
+pub fn write_gl_extension(p: &Profile) -> std::io::Result<std::path::PathBuf> {
+    let dir = crate::profile::dir_for(&p.id).join("own-preload");
+    std::fs::create_dir_all(&dir)?;
+    let manifest = json!({
+        "manifest_version": 3,
+        "name": "own preload",
+        "version": "1.0.0",
+        "content_scripts": [{
+            "matches": ["<all_urls>"],
+            "js": ["preload.js"],
+            "run_at": "document_start",
+            "world": "MAIN",
+            "all_frames": true,
+            "match_about_blank": true
+        }]
+    });
+    std::fs::write(dir.join("manifest.json"), serde_json::to_vec_pretty(&manifest).unwrap_or_default())?;
+    std::fs::write(dir.join("preload.js"), gl_script(&p.fingerprint))?;
+    Ok(dir)
 }
 
 /// Preload script installed with Page.addScriptToEvaluateOnNewDocument.

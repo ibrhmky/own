@@ -5,7 +5,7 @@ use anyhow::Result;
 use serde_json::json;
 
 use crate::cdp::Cdp;
-use crate::profile::{dir_for, Fingerprint, Profile};
+use crate::profile::{dir_for, Profile};
 use crate::{inject, launch, proxy};
 
 pub struct Session {
@@ -103,135 +103,6 @@ async fn orbita_attempt(
         .await
         .map_err(|_| anyhow::anyhow!("CDP did not answer within 25 s"))??;
     Ok((c, port, ws))
-}
-
-/// Apply the profile's overrides and JS preload to a page target.
-async fn apply_tab_overrides(
-    cdp: &mut Cdp,
-    fp: &Fingerprint,
-    android: bool,
-    platform: &str,
-    major: &str,
-    ua: &str,
-    script: &str,
-) -> Result<()> {
-    cdp.call("Page.enable", json!({})).await.ok();
-    cdp.call("Runtime.enable", json!({})).await.ok();
-    let accept = format!("{},{}", fp.locale, fp.locale.split('-').next().unwrap_or("en"));
-    cdp.call(
-        "Emulation.setUserAgentOverride",
-        json!({
-            "userAgent": ua,
-            "acceptLanguage": accept,
-            "platform": platform,
-            "userAgentMetadata": inject::ua_metadata(major, platform)
-        }),
-    )
-    .await?;
-    cdp.call("Emulation.setTimezoneOverride", json!({ "timezoneId": fp.timezone })).await?;
-    cdp.call(
-        "Emulation.setDeviceMetricsOverride",
-        json!({
-            "width": fp.screen_w, "height": fp.screen_h - 40,
-            "screenWidth": fp.screen_w, "screenHeight": fp.screen_h,
-            "deviceScaleFactor": fp.dpr, "mobile": false
-        }),
-    )
-    .await?;
-    cdp.call(
-        "Emulation.setGeolocationOverride",
-        json!({ "latitude": fp.latitude, "longitude": fp.longitude, "accuracy": 40 }),
-    )
-    .await
-    .ok();
-    if !script.is_empty() {
-        cdp.call("Page.addScriptToEvaluateOnNewDocument", json!({ "source": script }))
-            .await?;
-    }
-    if android {
-        cdp.call("Emulation.setTouchEmulationEnabled", json!({ "enabled": true, "maxTouchPoints": 5 })).await.ok();
-    }
-    Ok(())
-}
-
-/// Orbita only installs page overrides on the startup target. Keep a devtools
-/// connection open per page and re-register the preload so every later
-/// navigation and new tab keeps the profile's JS-level fingerprint.
-fn spawn_tab_watcher(
-    fp: Fingerprint,
-    android: bool,
-    platform: String,
-    major: String,
-    ua: String,
-    public_ip: Option<String>,
-    port: u16,
-) {
-    let script = if std::env::var("OWN_NO_INJECT").is_ok() {
-        String::new()
-    } else {
-        inject::gl_script(&fp)
-    };
-    tokio::spawn(async move {
-        let mut active: std::collections::HashMap<String, tokio::task::JoinHandle<()>> =
-            std::collections::HashMap::new();
-        let mut failures = 0u32;
-        loop {
-            let list = match reqwest::get(format!("http://127.0.0.1:{port}/json/list")).await {
-                Ok(r) => r.json::<serde_json::Value>().await.ok(),
-                Err(_) => None,
-            };
-            match list {
-                Some(list) => {
-                    failures = 0;
-                    if let Some(arr) = list.as_array() {
-                        for t in arr {
-                            if t.get("type").and_then(|v| v.as_str()) != Some("page") {
-                                continue;
-                            }
-                            let id = t.get("id").and_then(|v| v.as_str()).unwrap_or("");
-                            let ws = t.get("webSocketDebuggerUrl").and_then(|v| v.as_str()).unwrap_or("");
-                            if id.is_empty() || ws.is_empty() || active.contains_key(id) {
-                                continue;
-                            }
-                            let ws = ws.to_string();
-                            let fp2 = fp.clone();
-                            let platform2 = platform.clone();
-                            let major2 = major.clone();
-                            let ua2 = ua.clone();
-                            let script2 = script.clone();
-                            let handle = tokio::spawn(async move {
-                                let Ok(ws) = tokio_tungstenite::connect_async(&ws).await.map(|(w, _)| w) else {
-                                    return;
-                                };
-                                let mut cdp = Cdp::from_socket(ws, Default::default());
-                                if apply_tab_overrides(&mut cdp, &fp2, android, &platform2, &major2, &ua2, &script2)
-                                    .await
-                                    .is_err()
-                                {
-                                    return;
-                                }
-                                loop {
-                                    tokio::time::sleep(std::time::Duration::from_secs(10)).await;
-                                    if cdp.eval("1").await.is_err() {
-                                        break;
-                                    }
-                                }
-                            });
-                            active.insert(id.to_string(), handle);
-                        }
-                    }
-                }
-                None => {
-                    failures += 1;
-                    if failures > 20 {
-                        break;
-                    }
-                }
-            }
-            active.retain(|_, h| !h.is_finished());
-            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        }
-    });
 }
 
 pub async fn start(p: &Profile) -> Result<Session> {
@@ -431,10 +302,11 @@ pub async fn start(p: &Profile) -> Result<Session> {
         cdp.call("Emulation.setTouchEmulationEnabled", json!({ "enabled": true, "maxTouchPoints": 5 })).await.ok();
     }
 
-    if std::env::var("OWN_NO_INJECT").is_err() {
+    // Orbita uses the MAIN-world extension preload; stock Chrome keeps the CDP preload.
+    if p.engine != "orbita" {
         cdp.call(
             "Page.addScriptToEvaluateOnNewDocument",
-            json!({ "source": inject::gl_script(fp) }),
+            json!({ "source": inject::script(fp, platform, public_ip.as_deref()) }),
         )
         .await?;
     }
@@ -504,7 +376,6 @@ pub async fn start(p: &Profile) -> Result<Session> {
             navigate_and_wait(&mut cdp, &url).await;
         }
         cdp.detach().await;
-        spawn_tab_watcher((*fp).clone(), p.android, platform.to_string(), major.clone(), ua.clone(), public_ip.clone(), port);
         None
     } else {
         Some(cdp)

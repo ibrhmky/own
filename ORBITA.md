@@ -115,9 +115,11 @@ connection (logged to the activity feed) when it does not answer.
   `Function.prototype.toString()` leaks `() => v` and Google's bot check turns
   suspicious. Orbita patches those natively from prefs; only WebGL identity is
   patched in JS, with a native-looking `toString` marker.
-- Orbita installs page overrides only on the startup target and loses the
-  preload when its devtools connection detaches. Keep a devtools connection per
-  page (watcher) so navigations and new tabs keep the fingerprint.
+- Do not hold a devtools connection on the page for preloads: Cloudflare
+  Turnstile's console-based probe detects an attached CDP session and its
+  challenge hangs. Orbita gets its WebGL identity from a generated MAIN-world
+  content-script extension (`own-preload/`), which also survives new tabs and
+  navigation without devtools attached.
 
 ## Font masking
 

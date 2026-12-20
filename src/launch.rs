@@ -168,19 +168,22 @@ pub fn launch_with(
         }
     }
 
-    // extensions
-    if !profile.extensions.is_empty() {
-        let list: Vec<String> = profile
-            .extensions
-            .iter()
-            .filter_map(|e| crate::profile::extension_path(&profile.id, e))
-            .map(|p| p.display().to_string())
-            .collect();
-        if !list.is_empty() {
-            let joined = list.join(",");
-            cmd.arg(format!("--load-extension={joined}"));
-            cmd.arg(format!("--disable-extensions-except={joined}"));
+    // extensions (plus own's MAIN-world preload for Orbita)
+    let mut list: Vec<String> = profile
+        .extensions
+        .iter()
+        .filter_map(|e| crate::profile::extension_path(&profile.id, e))
+        .map(|p| p.display().to_string())
+        .collect();
+    if profile.engine == "orbita" {
+        if let Ok(dir) = crate::inject::write_gl_extension(profile) {
+            list.push(dir.display().to_string());
         }
+    }
+    if !list.is_empty() {
+        let joined = list.join(",");
+        cmd.arg(format!("--load-extension={joined}"));
+        cmd.arg(format!("--disable-extensions-except={joined}"));
     }
 
     // engine switches are single argv entries (they contain spaces)
