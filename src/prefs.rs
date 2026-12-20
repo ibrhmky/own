@@ -46,7 +46,7 @@ pub fn write_prefs(p: &Profile) -> Result<()> {
     };
 
     put("canvasMode", json!(fp.canvas));
-    put("canvasNoise", json!(fp.canvas_seed % 100));
+    put("canvasNoise", json!((fp.canvas_seed % 100) as f64 / 100.0));
     put("canvasCntPixels", json!(0));
     put("audioContext.enable", json!(fp.audio != "real"));
     put("audioContext.noiseValue", json!(fp.audio_seed % 100));
@@ -59,12 +59,12 @@ pub fn write_prefs(p: &Profile) -> Result<()> {
     };
     put("fonts.families", json!(families));
     put("client_rects_noise_enable", json!(fp.client_rects != "real"));
-    put("get_client_rects_noise", json!(fp.client_rects != "real"));
+    put("get_client_rects_noise", json!(if fp.client_rects == "real" { 0.0 } else { (fp.canvas_seed % 64) as f64 / 20.0 + 1.0 }));
     put("plugins.all_enable", json!(true));
     put("plugins.flash_enable", json!(false));
     put("storage.enable", json!(fp.storage.local_storage));
     put("hardwareConcurrency", json!(fp.hardware_concurrency));
-    put("deviceMemory", json!(fp.device_memory));
+    put("deviceMemory", json!(fp.device_memory as u64 * 1024));
     // The engine derives the emulated OS from the user agent; empty means
     // "not Windows" and the timezone/GPU overrides are then skipped.
     let ua = {
@@ -78,18 +78,18 @@ pub fn write_prefs(p: &Profile) -> Result<()> {
     put("userAgent", json!(ua));
     put("navigator.platform", json!(fp.platform));
     put("navigator.max_touch_points", json!(if p.android { 5 } else { 0 }));
-    put("languages", json!(fp.locale));
+    put("languages", json!(format!("{},{}", fp.locale, fp.locale.split('-').next().unwrap_or("en"))));
     put("locale", json!(fp.locale));
-    put("doNotTrack", json!(""));
+    put("doNotTrack", json!(false));
     put("screenWidth", json!(fp.screen_w));
     put("screenHeight", json!(fp.screen_h));
-    put("webgl.metadata.mode", json!("manual"));
+    put("webgl.metadata.mode", json!("mask"));
     put("webgl.metadata.vendor", json!(fp.gpu_vendor));
     put("webgl.metadata.renderer", json!(fp.gpu_renderer));
     put("webglParams.glParamValues", Value::Object(fp.webgl_params.clone()));
     put("webglParams.antialiasing", fp.webgl_metadata.get("antialias").cloned().unwrap_or(json!(true)));
     put("webgl_noise_enable", json!(fp.canvas == "noise"));
-    put("webgl_noise_value", json!(fp.canvas_seed % 100));
+    put("webgl_noise_value", json!((fp.canvas_seed % 100) as f64 / 100.0));
     put("webgpu_mask_enable", json!(true));
     put("webGpu.supportedAdapters.highPerformance", Value::Object(fp.webgpu.clone()));
     put("webRtc.mode", json!(fp.webrtc));

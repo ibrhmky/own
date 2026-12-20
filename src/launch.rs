@@ -117,7 +117,11 @@ pub fn launch_with(
         .arg("--disable-blink-features=AutomationControlled")
         .arg("--disable-features=OptimizationHints,Translate")
         .arg(format!("--lang={}", fp.locale))
-        .arg(format!("--accept-lang={}", fp.locale))
+        .arg(format!(
+            "--accept-lang={},{}",
+            fp.locale,
+            fp.locale.split('-').next().unwrap_or("en")
+        ))
         .arg(format!("--window-size={},{}", fp.screen_w, fp.screen_h))
         .arg("--window-position=40,40");
 

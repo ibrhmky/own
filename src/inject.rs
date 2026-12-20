@@ -1,4 +1,4 @@
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::profile::Fingerprint;
 
@@ -16,6 +16,57 @@ const GL_PARAMS: &[(&str, u32)] = &[
     ("MAX_3D_TEXTURE_SIZE", 0x8073),
     ("MAX_ARRAY_TEXTURE_LAYERS", 0x88FF),
 ];
+
+/// Minimal, stealthy preload used with Orbita: the engine patches canvas,
+/// audio, fonts, WebRTC and navigator natively, so only WebGL identity (and
+/// requested GL limits) needs help. Function.prototype.toString is patched so
+/// the two wrappers still look native to bot checks.
+pub fn gl_script(fp: &Fingerprint) -> String {
+    let mut gl_map = serde_json::Map::new();
+    for (name, enum_id) in GL_PARAMS {
+        if let Some(v) = fp.webgl_params.get(*name) {
+            gl_map.insert(enum_id.to_string(), v.clone());
+        }
+    }
+    let params = serde_json::to_string(&Value::Object(gl_map)).unwrap_or_else(|_| "{}".into());
+    let vendor = serde_json::to_string(&fp.gpu_vendor).unwrap_or_else(|_| "\"\"".into());
+    let renderer = serde_json::to_string(&fp.gpu_renderer).unwrap_or_else(|_| "\"\"".into());
+    format!(
+        r#"(() => {{
+  if (window.__ownGl) return;
+  window.__ownGl = true;
+  const P = {params};
+  const GP = Object.create(null);
+  GP[37445] = {vendor};
+  GP[37446] = {renderer};
+  const mark = new WeakMap();
+  const origToString = Function.prototype.toString;
+  const ts = function toString() {{
+    if (mark.has(this)) return mark.get(this);
+    return origToString.call(this);
+  }};
+  mark.set(ts, 'function toString() {{ [native code] }}');
+  Function.prototype.toString = ts;
+  const patch = (C) => {{
+    if (!C) return;
+    const gp = C.prototype.getParameter;
+    function getParameter(p) {{
+      if (p in GP) return GP[p];
+      if (Object.prototype.hasOwnProperty.call(P, p)) {{
+        const v = P[p];
+        return Array.isArray(v) ? new Int32Array(v) : v;
+      }}
+      return gp.call(this, p);
+    }}
+    mark.set(getParameter, 'function getParameter() {{ [native code] }}');
+    C.prototype.getParameter = getParameter;
+  }};
+  patch(window.WebGLRenderingContext);
+  patch(window.WebGL2RenderingContext);
+}})();
+"#
+    )
+}
 
 /// Preload script installed with Page.addScriptToEvaluateOnNewDocument.
 /// Everything here runs before any page script, in every document.

@@ -111,6 +111,14 @@ connection (logged to the activity feed) when it does not answer.
   licence document also needs `navigator.userAgent` (real Chrome UA) for the
   engine's emulated-OS gate to enable timezone/GPU overrides.
 
+- Avoid replacing Navigator/Canvas/WebGL APIs with plain JS getters: their
+  `Function.prototype.toString()` leaks `() => v` and Google's bot check turns
+  suspicious. Orbita patches those natively from prefs; only WebGL identity is
+  patched in JS, with a native-looking `toString` marker.
+- Orbita installs page overrides only on the startup target and loses the
+  preload when its devtools connection detaches. Keep a devtools connection per
+  page (watcher) so navigations and new tabs keep the fingerprint.
+
 ## Font masking
 
 `--font-masking-mode=1` plus `fonts.enableMasking` and the profile's
