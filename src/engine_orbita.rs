@@ -596,6 +596,29 @@ fn ensure_acl(exe: &std::path::Path) -> Result<()> {
     Ok(())
 }
 
+/// Hostname/IP part of a proxy URL such as `http://user:pass@host:port`.
+fn proxy_host(spec: &str) -> String {
+    let s = spec.split("://").last().unwrap_or(spec);
+    let s = s.rsplit('@').next().unwrap_or(s);
+    if let Some(rest) = s.strip_prefix('[') {
+        return rest.split(']').next().unwrap_or("").trim().to_string();
+    }
+    s.split(':').next().unwrap_or("").trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::proxy_host;
+
+    #[test]
+    fn proxy_host_extracts_host_from_all_forms() {
+        assert_eq!(proxy_host("http://20.98.234.24:8080"), "20.98.234.24");
+        assert_eq!(proxy_host("20.98.234.24:8080"), "20.98.234.24");
+        assert_eq!(proxy_host("http://user:pass@proxy.example:3128"), "proxy.example");
+        assert_eq!(proxy_host("socks5://[::1]:1080"), "::1");
+    }
+}
+
 /// Prepare the profile for the licence check and launch the patched browser.
 pub async fn start(p: &Profile, proxy_server: &str) -> Result<(std::process::Child, u16)> {
     let exe = if p.engine_pin.is_empty() { exe()? } else { exe_for(&p.engine_pin)? };
@@ -684,7 +707,16 @@ pub async fn start(p: &Profile, proxy_server: &str) -> Result<(std::process::Chi
         // without this the engine installs an empty proxy and every request dies
         extra.push("--no-proxy-server".to_string());
     } else {
-        rules.push_str(&format!(" , MAP * 0.0.0.0 , EXCLUDE {host} , EXCLUDE api.gologin.com"));
+        // The wildcard MAP also matches the proxy host itself; without an
+        // explicit EXCLUDE Chromium resolves the proxy to 0.0.0.0:port and
+        // every page fails with ERR_PROXY_CONNECTION_FAILED.
+        let phost = proxy_host(proxy_server);
+        rules.push_str(" , MAP * 0.0.0.0");
+        if !phost.is_empty() {
+            rules.push_str(&format!(" , EXCLUDE {phost}"));
+        }
+        rules.push_str(" , EXCLUDE 127.0.0.1 , EXCLUDE localhost");
+        rules.push_str(&format!(" , EXCLUDE {host} , EXCLUDE api.gologin.com"));
     }
     extra.push(format!("--host-resolver-rules={rules}"));
     // older builds only read the token from argv

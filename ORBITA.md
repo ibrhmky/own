@@ -102,6 +102,15 @@ A dead proxy is just as bad, so a launch first fetches
 `http://gstatic.com/generate_204` through it and falls back to a direct
 connection (logged to the activity feed) when it does not answer.
 
+- `--host-resolver-rules=MAP * 0.0.0.0` also rewrites the **proxy host** to
+  `0.0.0.0`; the proxy host (and `127.0.0.1`/`localhost`) must be added as
+  `EXCLUDE` rules or every page fails with `ERR_PROXY_CONNECTION_FAILED`.
+- Chrome pref names are hierarchical: `gologin.timezone.id` must be written as
+  `gologin: { timezone: { id: ... } }`, not as a literal dotted key, or the
+  timezone override is silently ignored and the host zone leaks through. The
+  licence document also needs `navigator.userAgent` (real Chrome UA) for the
+  engine's emulated-OS gate to enable timezone/GPU overrides.
+
 ## Font masking
 
 `--font-masking-mode=1` plus `fonts.enableMasking` and the profile's

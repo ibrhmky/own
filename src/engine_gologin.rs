@@ -102,6 +102,16 @@ pub fn apply(target: &mut Value, p: &Profile) {
     target["navigator"]["language"] = json!(fp.locale);
     let base = fp.locale.split('-').next().unwrap_or("en");
     target["navigator"]["languages"] = json!([fp.locale, base, "en-US", "en"]);
+    // The engine derives the emulated OS from this UA; without it the
+    // timezone/GPU overrides are skipped and host values leak through.
+    let ver = if fp.ua_version.is_empty() { "158" } else { fp.ua_version.as_str() };
+    let ua = if fp.platform.contains("Mac") {
+        format!("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{ver} Safari/537.36")
+    } else {
+        format!("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{ver} Safari/537.36")
+    };
+    target["navigator"]["userAgent"] = json!(ua);
+    target["navigator"]["resolution"] = json!(format!("{}x{}", fp.screen_w, fp.screen_h));
 
     target["timezone"] = json!({ "enabled": true, "fillBasedOnIp": false, "timezone": fp.timezone });
 

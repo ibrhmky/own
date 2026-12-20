@@ -6,6 +6,23 @@ use serde_json::{json, Map, Value};
 
 use crate::profile::{dir_for, Profile};
 
+/// Chrome pref names use dots as object hierarchy (`gologin.timezone.id` is
+/// `gologin: { timezone: { id: ... } }`), not literal dotted keys.
+fn put_path(map: &mut Map<String, Value>, key: &str, value: Value) {
+    match key.split_once('.') {
+        None => {
+            map.insert(key.to_string(), value);
+        }
+        Some((head, rest)) => {
+            let entry = map.entry(head.to_string()).or_insert_with(|| Value::Object(Map::new()));
+            if !entry.is_object() {
+                *entry = Value::Object(Map::new());
+            }
+            put_path(entry.as_object_mut().unwrap(), rest, value);
+        }
+    }
+}
+
 /// Write the `gologin.*` preference block that a patched Chromium reads.
 ///
 /// The native Orbita build consumes these keys from `Default/Preferences`
@@ -25,7 +42,7 @@ pub fn write_prefs(p: &Profile) -> Result<()> {
     let fp = &p.fingerprint;
     let mut g: Map<String, Value> = Map::new();
     let mut put = |k: &str, v: Value| {
-        g.insert(k.to_string(), v);
+        put_path(&mut g, k, v);
     };
 
     put("canvasMode", json!(fp.canvas));
@@ -121,6 +138,23 @@ pub fn read_prefs(id: &str) -> Value {
 pub fn ensure_dir(p: &Path) -> Result<()> {
     fs::create_dir_all(p)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dotted_pref_keys_are_written_as_nested_objects() {
+        let mut map = Map::new();
+        put_path(&mut map, "timezone.id", json!("America/New_York"));
+        put_path(&mut map, "geoLocation.mode", json!("manual"));
+        put_path(&mut map, "hardwareConcurrency", json!(12));
+        assert_eq!(map["timezone"]["id"], json!("America/New_York"));
+        assert_eq!(map["geoLocation"]["mode"], json!("manual"));
+        assert_eq!(map["hardwareConcurrency"], json!(12));
+        assert!(map.get("timezone.id").is_none());
+    }
 }
 
 
