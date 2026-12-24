@@ -259,9 +259,6 @@ fn engine_roots() -> Vec<(PathBuf, String)> {
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
         roots.push((PathBuf::from(local).join("OwnBrowser").join("engine"), "bundled".to_string()));
     }
-    if let Ok(home) = std::env::var("USERPROFILE") {
-        roots.push((PathBuf::from(home).join(".gologin").join("browser"), "gologin".to_string()));
-    }
     if let Ok(dir) = std::env::var("OWN_ENGINE_DIR") {
         roots.push((PathBuf::from(dir), "bundled".to_string()));
     }
@@ -490,9 +487,6 @@ pub fn exe() -> Result<PathBuf> {
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
         roots.push(PathBuf::from(local).join("OwnBrowser").join("engine"));
     }
-    if let Ok(home) = std::env::var("USERPROFILE") {
-        roots.push(PathBuf::from(home).join(".gologin").join("browser"));
-    }
     for root in roots {
         if let Some(found) = newest_in(&root) {
             if !verify_bundle(&root) {
@@ -631,10 +625,12 @@ pub async fn start(p: &Profile, proxy_server: &str) -> Result<(std::process::Chi
 
     // A dead proxy would leave the profile on an error page, and the resolver
     // rule below only works when something resolves names.
+    // A dead proxy must fail the launch so the caller can rotate; never fall
+    // back to a direct connection.
     let mut proxy_server = proxy_server.to_string();
     if !proxy_server.is_empty() && !proxy_alive(&proxy_server).await {
-        crate::activity::log("engine", &p.id, "proxy unreachable, launching direct");
-        proxy_server.clear();
+        crate::activity::log("engine", &p.id, &format!("proxy unreachable: {proxy_server}"));
+        anyhow::bail!("proxy unreachable: {proxy_server}");
     }
     let proxy_server = proxy_server.as_str();
 

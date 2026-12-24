@@ -97,31 +97,47 @@ async fn orbita_attempt(
     proxy: &str,
     userdata: &std::path::Path,
 ) -> Result<(std::process::Child, u16, String)> {
-    let (c, port) = crate::engine_orbita::start(p, proxy).await?;
+    let (mut c, port) = crate::engine_orbita::start(p, proxy).await?;
     // wait_cdp polls for about two minutes; a dead build should fail within seconds
-    let ws = tokio::time::timeout(std::time::Duration::from_secs(25), launch::wait_cdp(port, userdata))
-        .await
-        .map_err(|_| anyhow::anyhow!("CDP did not answer within 25 s"))??;
+    let ws = match tokio::time::timeout(std::time::Duration::from_secs(25), launch::wait_cdp(port, userdata)).await {
+        Ok(Ok(ws)) => ws,
+        Ok(Err(e)) => {
+            let _ = c.kill();
+            return Err(e);
+        }
+        Err(_) => {
+            let _ = c.kill();
+            anyhow::bail!("CDP did not answer within 25 s");
+        }
+    };
     Ok((c, port, ws))
 }
 
 pub async fn start(p: &Profile) -> Result<Session> {
-    if !p.proxy.is_empty() {
-        if let Some(err) = crate::proxy_pool::budget_error(&p.proxy) {
-            anyhow::bail!("{err}");
+    let mut prof = p.clone();
+    let mut last_err = String::new();
+    for attempt in 0..3 {
+        crate::proxy_rotate::ensure_live_proxy(&mut prof).await?;
+        match start_once(&prof).await {
+            Ok(s) => return Ok(s),
+            Err(e) => {
+                last_err = format!("{e:#}");
+                crate::activity::log(
+                    "proxy",
+                    &prof.id,
+                    &format!("start attempt {} failed: {last_err}", attempt + 1),
+                );
+                if attempt < 2 {
+                    crate::proxy_rotate::mark_failed(&prof.proxy);
+                    let _ = crate::proxy_rotate::rotate_live(&mut prof).await;
+                }
+            }
         }
     }
-    // rotation policy may swap the proxy before anything is started; running
-    // out of daily budget is fatal, an empty pool is not
-    let mut rotated = p.clone();
-    crate::proxy_rotate::account_usage(&mut rotated);
-    if let Some(msg) = crate::proxy_rotate::budget_exhausted(&rotated) {
-        crate::activity::log("proxy", &p.id, &msg);
-        anyhow::bail!(msg);
-    }
-    crate::proxy_rotate::apply(&mut rotated);
-    let p = &rotated;
+    anyhow::bail!("{last_err}")
+}
 
+async fn start_once(p: &Profile) -> Result<Session> {
     let mut local_proxy = None;
     let proxy_server = if p.proxy.contains('@') {
         let (upstream, user, pass) = proxy::split_proxy_spec(&p.proxy)?;
@@ -136,7 +152,7 @@ pub async fn start(p: &Profile) -> Result<Session> {
     crate::profile::before_launch(p).ok();
 
     // Remote (cloud) browser: attach instead of launching anything locally.
-    let (child, port, ws) = if p.engine == "gologin" {
+    let (mut child, port, ws) = if p.engine == "gologin" {
         crate::engine_gologin::push(p).await?;
         let ws = crate::engine_gologin::start(p).await?;
         let port: u16 = ws
@@ -302,14 +318,14 @@ pub async fn start(p: &Profile) -> Result<Session> {
         cdp.call("Emulation.setTouchEmulationEnabled", json!({ "enabled": true, "maxTouchPoints": 5 })).await.ok();
     }
 
-    // Orbita uses the MAIN-world extension preload; stock Chrome keeps the CDP preload.
-    if p.engine != "orbita" {
-        cdp.call(
-            "Page.addScriptToEvaluateOnNewDocument",
-            json!({ "source": inject::script(fp, platform, public_ip.as_deref()) }),
-        )
-        .await?;
-    }
+    // WebGL identity preload for the startup target. No persistent devtools
+    // session is held (Cloudflare Turnstile detects that) and no content-script
+    // extension is loaded (some challenges flag extensions as incompatible).
+    cdp.call(
+        "Page.addScriptToEvaluateOnNewDocument",
+        json!({ "source": inject::gl_script(fp) }),
+    )
+    .await?;
 
     let url = if p.start_url.is_empty() { "about:blank".to_string() } else { p.start_url.clone() };
     cdp.call("Page.navigate", json!({ "url": url })).await?;
@@ -374,6 +390,21 @@ pub async fn start(p: &Profile) -> Result<Session> {
         if empty < 20 && url != "about:blank" {
             tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
             navigate_and_wait(&mut cdp, &url).await;
+        }
+        let proxy_page_err = cdp
+            .eval("location.href.indexOf('chrome-error://') === 0 || (document.body && (document.body.innerText.indexOf('ERR_PROXY_CONNECTION_FAILED') >= 0 || document.body.innerText.indexOf('ERR_TUNNEL_CONNECTION_FAILED') >= 0 || document.body.innerText.indexOf('ERR_PROXY_AUTH') >= 0))")
+            .await
+            .ok()
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        if proxy_page_err {
+            if let Some(c) = child.as_mut() {
+                let _ = c.kill();
+            }
+            if let Ok(pid) = std::fs::read_to_string(dir_for(&p.id).join("pid")) {
+                crate::sys::kill_pid(pid.trim());
+            }
+            anyhow::bail!("proxy connection failed: {}", p.proxy);
         }
         cdp.detach().await;
         None

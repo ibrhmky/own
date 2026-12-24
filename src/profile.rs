@@ -421,7 +421,7 @@ pub fn new_profile(name: &str, proxy: &str, locale: Option<&str>, start_url: &st
         start_url: start_url.to_string(),
         remote_ws: String::new(),
         os_spec: if platform_is_mac(locale) { "macOS".into() } else { "win11".into() },
-        engine: "chrome".into(),
+        engine: "orbita".into(),
         engine_profile: String::new(),
         headless: false,
         android: false,
