@@ -51,8 +51,9 @@ impl Server {
         }
         json!({ "tools": [
             t!("own_list_profiles", "List local anti-detect profiles (id, name, locale, engine, running).", json!({}), &[]),
-            t!("own_create_profile", "Create a profile. Fingerprint defaults are randomised; engine defaults to local Chrome.", json!({
-                "name": { "type": "string" }, "locale": { "type": "string" }, "start_url": { "type": "string" }
+            t!("own_create_profile", "Create a profile. Fingerprint defaults are randomised; engine defaults to the bundled Orbita browser (pass chrome for local Google Chrome).", json!({
+                "name": { "type": "string" }, "locale": { "type": "string" }, "start_url": { "type": "string" },
+                "engine": { "type": "string", "enum": ["chrome", "orbita", "gologin"] }
             }), &["name"]),
             t!("own_delete_profile", "Stop and delete a profile and its user-data directory.", id(), &["id"]),
             t!("own_set_engine", "Choose the engine: chrome, orbita (bundled patched build) or gologin (needs gologin_id).", json!({
@@ -123,13 +124,19 @@ impl Server {
                 Ok(rows.join("\n"))
             }
             "own_create_profile" => {
-                let p = profile::new_profile(
+                let mut p = profile::new_profile(
                     &sarg("name"),
                     "",
                     args.get("locale").and_then(|v| v.as_str()),
                     &args.get("start_url").and_then(|v| v.as_str()).unwrap_or("").to_string(),
                 )?;
-                Ok(format!("{}\t{}", p.id, p.name))
+                p.engine = args
+                    .get("engine")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("orbita")
+                    .to_string();
+                profile::save(&p)?;
+                Ok(format!("{}\t{}\tengine={}", p.id, p.name, p.engine))
             }
             "own_delete_profile" => {
                 let mut p = profile::load(&sarg("id"))?;
