@@ -37,14 +37,7 @@ pub fn gl_script(fp: &Fingerprint) -> String {
   const GP = Object.create(null);
   GP[37445] = {vendor};
   GP[37446] = {renderer};
-  const mark = new WeakMap();
-  const origToString = Function.prototype.toString;
-  const ts = function toString() {{
-    if (mark.has(this)) return mark.get(this);
-    return origToString.call(this);
-  }};
-  mark.set(ts, 'function toString() {{ [native code] }}');
-  Function.prototype.toString = ts;
+  const nativeText = (name) => function () {{ return 'function ' + name + '() {{ [native code] }}'; }};
   const patch = (C) => {{
     if (!C) return;
     const gp = C.prototype.getParameter;
@@ -56,7 +49,9 @@ pub fn gl_script(fp: &Fingerprint) -> String {
       }}
       return gp.call(this, p);
     }}
-    mark.set(getParameter, 'function getParameter() {{ [native code] }}');
+    try {{
+      Object.defineProperty(getParameter, 'toString', {{ value: nativeText('getParameter'), configurable: true }});
+    }} catch (e) {{}}
     C.prototype.getParameter = getParameter;
   }};
   patch(window.WebGLRenderingContext);

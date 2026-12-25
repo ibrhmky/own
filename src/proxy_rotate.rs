@@ -116,8 +116,17 @@ pub fn apply(p: &mut Profile) {
 }
 
 async fn live_check(client: reqwest::Client) -> bool {
-    client
+    let google = client
         .get("https://www.google.com/generate_204")
+        .send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false);
+    if !google {
+        return false;
+    }
+    client
+        .get("https://challenges.cloudflare.com/turnstile/v0/api.js")
         .send()
         .await
         .map(|r| r.status().is_success())

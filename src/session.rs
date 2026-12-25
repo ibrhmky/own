@@ -321,11 +321,13 @@ async fn start_once(p: &Profile) -> Result<Session> {
     // WebGL identity preload for the startup target. No persistent devtools
     // session is held (Cloudflare Turnstile detects that) and no content-script
     // extension is loaded (some challenges flag extensions as incompatible).
-    cdp.call(
-        "Page.addScriptToEvaluateOnNewDocument",
-        json!({ "source": inject::gl_script(fp) }),
-    )
-    .await?;
+    if std::env::var("OWN_NO_INJECT").is_err() {
+        cdp.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({ "source": inject::gl_script(fp) }),
+        )
+        .await?;
+    }
 
     let url = if p.start_url.is_empty() { "about:blank".to_string() } else { p.start_url.clone() };
     cdp.call("Page.navigate", json!({ "url": url })).await?;
